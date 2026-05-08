@@ -61,7 +61,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/90 backdrop-blur-md"
+            className="absolute inset-0 bg-black/95"
           />
           
           <motion.div

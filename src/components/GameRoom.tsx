@@ -747,7 +747,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       />
 
       {/* Header */}
-      <header className="p-4 flex items-center justify-between border-b border-white/10 bg-black/40 backdrop-blur-md sticky top-0 z-50">
+      <header className="p-4 flex items-center justify-between border-b border-white/10 bg-black/90 sticky top-0 z-50">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 bg-rose-500 rounded-full flex items-center justify-center shadow-lg shadow-rose-500/20">
             <Flame className="w-5 h-5 text-white" />
@@ -895,7 +895,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   <motion.div
                     animate={{ rotate: isSpinning ? 360 * 5 : 0 }}
                     transition={{ duration: isSpinning ? 3 : 0, ease: "easeOut" }}
-                    className="w-full h-full rounded-full border-8 border-white/10 flex items-center justify-center relative overflow-hidden bg-white/5 backdrop-blur-sm"
+                    className="w-full h-full rounded-full border-8 border-white/10 flex items-center justify-center relative overflow-hidden bg-white/5"
                   >
                     <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
                       <div className="border-r border-b border-white/10" />
@@ -1227,7 +1227,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       </main>
 
       {/* Footer / Players List */}
-      <footer className="p-4 bg-black/40 backdrop-blur-xl border-t border-white/10">
+      <footer className="p-4 bg-black/90 border-t border-white/10">
         <div className="flex items-center gap-3 overflow-x-auto pb-2 no-scrollbar">
             {gameState.players.map((player) => (
             <div
@@ -1273,7 +1273,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowSettings(false)}
-              className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/90"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
@@ -1348,7 +1348,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-black/90 backdrop-blur-md"
+            className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-black/95"
           >
             <motion.div
               initial={{ scale: 0.9, y: 20, opacity: 0 }}
@@ -1457,7 +1457,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="absolute inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-8 rounded-[3rem]"
+                    className="absolute inset-0 z-[120] bg-black/95 flex items-center justify-center p-8 rounded-[3rem]"
                   >
                     <motion.div
                       initial={{ scale: 0.9, opacity: 0 }}
