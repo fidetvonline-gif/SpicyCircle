@@ -9,6 +9,8 @@ import confetti from 'canvas-confetti';
 import { cn } from '../lib/utils';
 import HelpModal from './HelpModal';
 import HistoryModal from './HistoryModal';
+import SettingsModal from './SettingsModal';
+import { IntimacyLevel as IntimateId } from '../types/game';
 
 interface GameRoomProps {
   roomId: string;
@@ -284,6 +286,40 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   const playSound = (sound: keyof typeof sounds) => {
     if (soundEnabled) {
       sounds[sound]();
+    }
+  };
+
+  const handleUpdateIntimacy = async (level: IntimateId) => {
+    if (!gameState) return;
+    const isHost = gameState.players.find(p => p.id === effectivePlayerId)?.isHost;
+    if (!isHost) return;
+
+    const newState = { ...gameState, intimacyLevel: level as any };
+    updateGameState(newState);
+    
+    if (!isLocal) {
+      try {
+        await supabase.from('rooms').update({ intimacy_level: level }).eq('id', roomId);
+      } catch (err) {
+        console.error('Update intimacy error:', err);
+      }
+    }
+  };
+
+  const handleUpdateCategories = async (cats: Category[]) => {
+    if (!gameState) return;
+    const isHost = gameState.players.find(p => p.id === effectivePlayerId)?.isHost;
+    if (!isHost) return;
+
+    const newState = { ...gameState, categories: cats };
+    updateGameState(newState);
+    
+    if (!isLocal) {
+      try {
+        await supabase.from('rooms').update({ categories: cats }).eq('id', roomId);
+      } catch (err) {
+        console.error('Update categories error:', err);
+      }
     }
   };
 
@@ -672,6 +708,20 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       getBgColor()
     )}>
       <HelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />
+      
+      <SettingsModal 
+        isOpen={showSettings} 
+        onClose={() => setShowSettings(false)}
+        soundEnabled={soundEnabled}
+        setSoundEnabled={(enabled) => {
+          if (enabled !== soundEnabled) onToggleSound();
+        }}
+        isHost={gameState.players.find(p => p.id === effectivePlayerId)?.isHost || false}
+        intimacyLevel={gameState.intimacyLevel as any}
+        setIntimacyLevel={handleUpdateIntimacy}
+        categories={gameState.categories}
+        setCategories={handleUpdateCategories}
+      />
       
       <AnimatePresence>
         {error && (
