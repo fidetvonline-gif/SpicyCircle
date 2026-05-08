@@ -1,0 +1,23 @@
+{
+  "name": "SpicyCircle",
+  "short_name": "SpicyCircle",
+  "description": "Bold, spicy, and deep conversations for friends and couples.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#f43f5e",
+  "icons": [
+    {
+      "src": "https://picsum.photos/seed/spicy/192/192",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://picsum.photos/seed/spicy/512/512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
