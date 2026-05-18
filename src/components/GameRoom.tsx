@@ -10,6 +10,7 @@ import { cn } from '../lib/utils';
 import HelpModal from './HelpModal';
 import HistoryModal from './HistoryModal';
 import SettingsModal from './SettingsModal';
+import SpicyPassModal from './SpicyPassModal';
 import { IntimacyLevel as IntimateId } from '../types/game';
 
 interface GameRoomProps {
@@ -47,6 +48,10 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   const [activeLocalPlayerId, setActiveLocalPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showDareConfirmation, setShowDareConfirmation] = useState(false);
+  const [isPremium, setIsPremium] = useState(() => {
+    return localStorage.getItem('spicy_pass_unlocked') === 'true';
+  });
+  const [showSpicyPass, setShowSpicyPass] = useState(false);
   const gameStateRef = useRef<GameState | null>(null);
   const channelRef = useRef<any>(null);
 
@@ -73,6 +78,23 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   }, [responseInput, isTyping, isLocal, playerId]);
 
   const [remoteTyping, setRemoteTyping] = useState<{ [id: string]: boolean }>({});
+
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('payment') === 'success') {
+      setIsPremium(true);
+      localStorage.setItem('spicy_pass_unlocked', 'true');
+      playSound('complete');
+      confetti({
+        particleCount: 150,
+        spread: 70,
+        origin: { y: 0.6 },
+        colors: ['#f43f5e', '#fb923c', '#fbbf24']
+      });
+      // Clean up URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
 
   useEffect(() => {
     setResponseInput('');
@@ -321,6 +343,19 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         console.error('Update categories error:', err);
       }
     }
+  };
+
+  const handleUpgrade = () => {
+    setIsPremium(true);
+    localStorage.setItem('spicy_pass_unlocked', 'true');
+    setShowSpicyPass(false);
+    playSound('complete');
+    confetti({
+      particleCount: 150,
+      spread: 70,
+      origin: { y: 0.6 },
+      colors: ['#f43f5e', '#fb923c', '#fbbf24']
+    });
   };
 
   const switchLocalPlayer = (id: string) => {
@@ -709,6 +744,12 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     )}>
       <HelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />
       
+      <SpicyPassModal 
+        isOpen={showSpicyPass}
+        onClose={() => setShowSpicyPass(false)}
+        onUpgrade={handleUpgrade}
+      />
+      
       <SettingsModal 
         isOpen={showSettings} 
         onClose={() => setShowSettings(false)}
@@ -721,6 +762,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         setIntimacyLevel={handleUpdateIntimacy}
         categories={gameState.categories}
         setCategories={handleUpdateCategories}
+        isPremium={isPremium}
+        onSpicyAttempt={() => setShowSpicyPass(true)}
       />
       
       <AnimatePresence>

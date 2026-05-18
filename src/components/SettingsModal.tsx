@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Settings, Volume2, VolumeX, Shield, Sparkles, Heart, Flame, X, Check } from 'lucide-react';
+import { Settings, Volume2, VolumeX, Shield, Sparkles, Heart, Flame, X, Check, Lock } from 'lucide-react';
 import { IntimacyLevel, Category } from '../types/game';
 import { cn } from '../lib/utils';
 
@@ -15,19 +15,21 @@ interface SettingsModalProps {
   setIntimacyLevel?: (level: IntimacyLevel) => void;
   categories?: Category[];
   setCategories?: (categories: Category[]) => void;
+  isPremium: boolean;
+  onSpicyAttempt: () => void;
 }
 
-const CATEGORIES: { id: Category; label: string; icon: any; color: string }[] = [
+const CATEGORIES: { id: Category; label: string; icon: any; color: string; premium?: boolean }[] = [
   { id: 'deep', label: 'Deep Conversations', icon: Sparkles, color: 'text-indigo-400' },
   { id: 'funny', label: 'Fun & Casual', icon: Heart, color: 'text-pink-400' },
-  { id: 'spicy', label: 'Spicy & Bold', icon: Flame, color: 'text-rose-400' },
+  { id: 'spicy', label: 'Spicy & Bold', icon: Flame, color: 'text-rose-400', premium: true },
   { id: 'flirty', label: 'Flirty', icon: Sparkles, color: 'text-amber-400' },
 ];
 
-const INTIMACY_LEVELS: { id: IntimacyLevel; label: string; icon: any; description: string }[] = [
+const INTIMACY_LEVELS: { id: IntimacyLevel; label: string; icon: any; description: string; premium?: boolean }[] = [
   { id: 1, label: 'Level 1: Mild', icon: Shield, description: 'Safe for everyone. Casual and lighthearted.' },
   { id: 2, label: 'Level 2: Hot', icon: Flame, description: 'Getting personal. Deeper secrets and fun dares.' },
-  { id: 3, label: 'Level 3: Extra Spicy', icon: Heart, description: 'Very bold. High intimacy and challenging prompts.' },
+  { id: 3, label: 'Level 3: Extra Spicy', icon: Heart, description: 'Very bold. High intimacy and challenging prompts.', premium: true },
 ];
 
 export default function SettingsModal({
@@ -39,11 +41,25 @@ export default function SettingsModal({
   intimacyLevel,
   setIntimacyLevel,
   categories,
-  setCategories
+  setCategories,
+  isPremium,
+  onSpicyAttempt
 }: SettingsModalProps) {
   if (!isOpen) return null;
 
-  const toggleCategory = (catId: Category) => {
+  const handleLevelSelect = (level: IntimacyLevel, isLocked: boolean) => {
+    if (isLocked) {
+      onSpicyAttempt();
+      return;
+    }
+    setIntimacyLevel?.(level);
+  };
+
+  const toggleCategory = (catId: Category, isLocked: boolean) => {
+    if (isLocked) {
+      onSpicyAttempt();
+      return;
+    }
     if (!categories || !setCategories) return;
     if (categories.includes(catId)) {
       if (categories.length > 1) {
@@ -124,39 +140,45 @@ export default function SettingsModal({
                     <div className="px-2 py-0.5 bg-rose-500/10 rounded text-[10px] font-black text-rose-500 uppercase">Host Only</div>
                   </div>
                   <div className="grid gap-2">
-                    {INTIMACY_LEVELS.map((level) => (
-                      <button
-                        key={level.id}
-                        onClick={() => setIntimacyLevel(level.id)}
-                        className={cn(
-                          "flex items-start gap-4 p-4 rounded-2xl border transition-all text-left",
-                          intimacyLevel === level.id 
-                            ? "bg-rose-500/10 border-rose-500/40" 
-                            : "bg-white/5 border-transparent hover:bg-white/10"
-                        )}
-                      >
-                        <div className={cn(
-                          "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
-                          intimacyLevel === level.id ? "bg-rose-500 text-white" : "bg-white/5 text-white/20"
-                        )}>
-                          <level.icon className="w-5 h-5" />
-                        </div>
-                        <div>
+                    {INTIMACY_LEVELS.map((level) => {
+                      const isLocked = !!level.premium && !isPremium;
+                      return (
+                        <button
+                          key={level.id}
+                          onClick={() => handleLevelSelect(level.id, isLocked)}
+                          className={cn(
+                            "flex items-start gap-4 p-4 rounded-2xl border transition-all text-left group",
+                            intimacyLevel === level.id 
+                              ? "bg-rose-500/10 border-rose-500/40" 
+                              : "bg-white/5 border-transparent hover:bg-white/10",
+                            isLocked && "opacity-80"
+                          )}
+                        >
                           <div className={cn(
-                            "font-bold text-sm mb-0.5",
-                            intimacyLevel === level.id ? "text-white" : "text-white/60"
+                            "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform group-active:scale-95",
+                            intimacyLevel === level.id ? "bg-rose-500 text-white" : "bg-white/5 text-white/20",
+                            isLocked && "bg-amber-500/10 text-amber-500"
                           )}>
-                            {level.label}
+                            {isLocked ? <Lock className="w-5 h-5" /> : <level.icon className="w-5 h-5" />}
                           </div>
-                          <div className="text-xs text-white/40 leading-relaxed">{level.description}</div>
-                        </div>
-                        {intimacyLevel === level.id && (
-                          <div className="ml-auto flex items-center justify-center w-5 h-5 bg-rose-500 rounded-full">
-                            <Check className="w-3 h-3 text-white" strokeWidth={4} />
+                          <div>
+                            <div className={cn(
+                              "font-bold text-sm mb-0.5 flex items-center gap-2",
+                              intimacyLevel === level.id ? "text-white" : "text-white/60"
+                            )}>
+                              {level.label}
+                              {isLocked && <span className="text-[10px] bg-amber-500/20 text-amber-500 px-1.5 py-0.5 rounded font-black uppercase tracking-widest">Locked</span>}
+                            </div>
+                            <div className="text-xs text-white/40 leading-relaxed">{level.description}</div>
                           </div>
-                        )}
-                      </button>
-                    ))}
+                          {intimacyLevel === level.id && !isLocked && (
+                            <div className="ml-auto flex items-center justify-center w-5 h-5 bg-rose-500 rounded-full">
+                              <Check className="w-3 h-3 text-white" strokeWidth={4} />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </section>
 
@@ -166,28 +188,44 @@ export default function SettingsModal({
                     <div className="px-2 py-0.5 bg-rose-500/10 rounded text-[10px] font-black text-rose-500 uppercase">Host Only</div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    {CATEGORIES.map((cat) => (
-                      <button
-                        key={cat.id}
-                        onClick={() => toggleCategory(cat.id)}
-                        className={cn(
-                          "flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all",
-                          categories.includes(cat.id)
-                            ? "bg-rose-500/10 border-rose-500/40"
-                            : "bg-white/5 border-transparent hover:bg-white/10"
-                        )}
-                      >
-                        <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center", categories.includes(cat.id) ? "bg-rose-500/20" : "bg-white/5")}>
-                          <cat.icon className={cn("w-4 h-4", categories.includes(cat.id) ? "text-rose-500" : "text-white/20")} />
-                        </div>
-                        <span className={cn(
-                          "text-xs font-bold text-center",
-                          categories.includes(cat.id) ? "text-white" : "text-white/40"
-                        )}>
-                          {cat.label}
-                        </span>
-                      </button>
-                    ))}
+                    {CATEGORIES.map((cat) => {
+                      const isLocked = !!cat.premium && !isPremium;
+                      return (
+                        <button
+                          key={cat.id}
+                          onClick={() => toggleCategory(cat.id, isLocked)}
+                          className={cn(
+                            "flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all relative group",
+                            categories.includes(cat.id)
+                              ? "bg-rose-500/10 border-rose-500/40"
+                              : "bg-white/5 border-transparent hover:bg-white/10"
+                          )}
+                        >
+                          {isLocked && (
+                            <div className="absolute top-2 right-2">
+                              <Lock className="w-3 h-3 text-amber-500" />
+                            </div>
+                          )}
+                          <div className={cn(
+                            "w-8 h-8 rounded-lg flex items-center justify-center transition-transform group-active:scale-95", 
+                            categories.includes(cat.id) ? "bg-rose-500/20" : "bg-white/5",
+                            isLocked && "bg-amber-500/10"
+                          )}>
+                            {isLocked ? (
+                              <Sparkles className="w-4 h-4 text-amber-500" />
+                            ) : (
+                              <cat.icon className={cn("w-4 h-4", categories.includes(cat.id) ? "text-rose-500" : "text-white/20")} />
+                            )}
+                          </div>
+                          <span className={cn(
+                            "text-xs font-bold text-center",
+                            categories.includes(cat.id) ? "text-white" : "text-white/40"
+                          )}>
+                            {cat.label}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </section>
               </>
