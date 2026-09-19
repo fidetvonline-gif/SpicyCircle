@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
+import { startSupabaseKeepAlive } from './services/supabaseKeepAlive';
 import JoinCreate from './components/JoinCreate';
 import GameRoom from './components/GameRoom';
 import InstallPrompt from './components/InstallPrompt';
+import OfflineIndicator from './components/OfflineIndicator';
 import { Flame, LogIn } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -41,7 +43,12 @@ export default function App() {
       setSession(session);
     });
 
-    return () => subscription.unsubscribe();
+    const stopKeepAlive = startSupabaseKeepAlive();
+
+    return () => {
+      subscription.unsubscribe();
+      if (stopKeepAlive) stopKeepAlive();
+    };
   }, []);
 
   useEffect(() => {
@@ -153,6 +160,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-neutral-950">
       <InstallPrompt />
+      <OfflineIndicator />
       <AnimatePresence mode="wait">
         {currentRoomId ? (
           <motion.div
