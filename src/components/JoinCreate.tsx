@@ -6,6 +6,7 @@ import { Users, User, Flame, Heart, Sparkles, Plus, ArrowRight, Shield, HelpCirc
 import { cn } from '../lib/utils';
 import HelpModal from './HelpModal';
 import SpicyPassModal from './SpicyPassModal';
+import OurApps from './OurApps';
 
 interface JoinCreateProps {
   playerName: string;
@@ -337,6 +338,7 @@ export default function JoinCreate({ playerName, playerAvatar, onAvatarChange, o
             <span className="text-[10px] font-bold uppercase tracking-widest">18+ Only • Safe Play</span>
           </div>
           <span className="text-[10px] font-medium uppercase tracking-widest text-white/10">Made by Fidetvmedia Studio</span>
+          <OurApps />
         </div>
       </motion.div>
     </div>

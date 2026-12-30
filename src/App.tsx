@@ -3,6 +3,7 @@ import { AVATARS, enterAsGuest, loadGuest, type Guest } from './lib/api';
 import JoinCreate from './components/JoinCreate';
 import GameRoom from './components/GameRoom';
 import InstallPrompt from './components/InstallPrompt';
+import OurApps from './components/OurApps';
 import OfflineIndicator from './components/OfflineIndicator';
 import { Flame, LogIn } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -136,6 +137,7 @@ export default function App() {
           <p className="mt-2 text-[10px] text-white/10 uppercase tracking-widest font-medium">
             Made by Fidetvmedia Studio
           </p>
+          <OurApps />
         </motion.div>
       </div>
     );
