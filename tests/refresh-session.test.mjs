@@ -22,3 +22,25 @@ test('room and guest session persist for refresh restore', () => {
   assert.match(api, /localStorage\.getItem\(GUEST_KEY\)/);
   assert.match(api, /localStorage\.setItem\(GUEST_KEY, JSON\.stringify\(guest\)\)/);
 });
+
+test('single settings modal, premium locks consistent, no dead pass upgrade', () => {
+  const gameRoom = read('../src/components/GameRoom.tsx');
+  const joinCreate = read('../src/components/JoinCreate.tsx');
+  const settings = read('../src/components/SettingsModal.tsx');
+  assert.equal((gameRoom.match(/<SettingsModal/g) || []).length, 1);
+  assert.doesNotMatch(gameRoom, /onUpgrade|handleUpgrade/);
+  assert.match(joinCreate, /spicy_pass_unlocked/);
+  assert.match(joinCreate, /selectIntimacy/);
+  for (const cat of ['deep', 'funny', 'spicy', 'flirty', 'embarrassing', 'romantic']) {
+    assert.match(settings, new RegExp(`id: '${cat}'`));
+  }
+});
+
+test('avatar picker, image compression, truth skip, share room present', () => {
+  const app = read('../src/App.tsx');
+  const gameRoom = read('../src/components/GameRoom.tsx');
+  assert.match(app, /Choose your avatar/);
+  assert.match(gameRoom, /canvas\.toDataURL\('image\/jpeg', 0\.8\)/);
+  assert.match(gameRoom, /Skip this \{gameState\.currentPrompt\.type/);
+  assert.match(gameRoom, /Share room code/);
+});

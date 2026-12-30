@@ -8,6 +8,8 @@ const MAX_STATE_BYTES = 1_500_000;
 const PRESENCE_WINDOW_MS = 20_000;
 // Rooms close permanently after 2 hours with no join/poll/state activity.
 export const ROOM_INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+const AVATARS = ['🔥','😏','❤️','😂','😳','👑','🌶️','✨'];
+const MAX_GROUP_PLAYERS = 20;
 const CLOSED_MESSAGE = 'This room is closed and cannot be reopened. Create a new room to play again.';
 
 const schemaReadyFor = new WeakMap();
@@ -35,6 +37,7 @@ export const SCHEMA_STATEMENTS = [
     joined_at TEXT NOT NULL,
     last_seen TEXT NOT NULL,
     typing_until TEXT,
+    avatar TEXT,
     PRIMARY KEY (room_id, player_id)
   )`,
   `CREATE TABLE IF NOT EXISTS game_state (
@@ -52,6 +55,7 @@ async function ensureSchema(db) {
       for (const sql of SCHEMA_STATEMENTS) await db.prepare(sql).run();
       // Existing databases created before closed_at existed.
       try { await db.prepare('ALTER TABLE rooms ADD COLUMN closed_at TEXT').run(); } catch { /* already present */ }
+      try { await db.prepare('ALTER TABLE players ADD COLUMN avatar TEXT').run(); } catch { /* already present */ }
     })().catch((err) => { schemaReadyFor.delete(db); throw err; }));
   }
   return schemaReadyFor.get(db);
@@ -72,7 +76,8 @@ const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64urlDecode = (s) => {
   const pad = s.replace(/-/g, '+').replace(/_/g, '/');
-  return atob(pad + '='.repeat((4 - (pad.length % 4)) % 4));
+  const binary = atob(pad + '='.repeat((4 - (pad.length % 4)) % 4));
+  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
 };
 
 async function hmac(secret, data) {
@@ -107,8 +112,9 @@ async function auth(request, env) {
   return verifyGuestToken(env.SESSION_SECRET, token);
 }
 
+function cleanAvatar(avatar) { return AVATARS.includes(avatar) ? avatar : '🔥'; }
 function cleanName(name) {
-  const n = String(name || '').trim().slice(0, 40);
+  const n = [...String(name || '').trim()].slice(0, 40).join('');
   return n || 'Player';
 }
 
@@ -139,11 +145,12 @@ function initialState(room, player) {
 
 async function upsertPlayer(db, roomId, player, now) {
   await db.prepare(
-    `INSERT INTO players (room_id, player_id, name, is_host, joined_at, last_seen)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO players (room_id, player_id, name, is_host, joined_at, last_seen, avatar)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(room_id, player_id) DO UPDATE SET
-       name = excluded.name, is_host = excluded.is_host, last_seen = excluded.last_seen`,
-  ).bind(roomId, player.id, player.name, player.isHost ? 1 : 0, player.joinedAt, now).run();
+       name = excluded.name, is_host = excluded.is_host, last_seen = excluded.last_seen,
+       avatar = excluded.avatar`,
+  ).bind(roomId, player.id, player.name, player.isHost ? 1 : 0, player.joinedAt, now, cleanAvatar(player.avatar)).run();
 }
 
 async function loadRoomState(db, room) {
@@ -166,18 +173,20 @@ async function mergedState(db, room) {
   const { state, version } = await loadRoomState(db, room);
   const cutoff = new Date(Date.now() - PRESENCE_WINDOW_MS).toISOString();
   const { results } = await db.prepare(
-    'SELECT * FROM players WHERE room_id = ? AND last_seen >= ? ORDER BY joined_at',
-  ).bind(room.id, cutoff).all();
-  const byId = new Map((state.players || []).map((p) => [p.id, p]));
+    'SELECT * FROM players WHERE room_id = ? ORDER BY joined_at',
+  ).bind(room.id).all();
   const typing = {};
+  const players = [];
   for (const p of results || []) {
-    byId.set(p.player_id, {
+    const online = p.last_seen >= cutoff;
+    players.push({
       id: p.player_id, name: p.name, displayName: p.name,
       isHost: !!p.is_host, joinedAt: p.joined_at,
+      avatar: cleanAvatar(p.avatar), online,
     });
-    if (p.typing_until && p.typing_until > new Date().toISOString()) typing[p.player_id] = true;
+    if (online && p.typing_until && p.typing_until > new Date().toISOString()) typing[p.player_id] = true;
   }
-  state.players = [...byId.values()]
+  state.players = players
     .sort((a, b) => String(a.joinedAt || '').localeCompare(String(b.joinedAt || '')));
   return { state, version, typing };
 }
@@ -248,7 +257,9 @@ export async function handleApi(request, env) {
       if (!env.STRIPE_SECRET_KEY) {
         return fail(503, 'Spicy Pass checkout is not available right now.');
       }
-      const origin = request.headers.get('origin') || env.APP_URL || url.origin;
+      if (!(await auth(request, env))) return fail(401, 'Please enter the circle again.');
+      let origin = url.origin;
+      try { if (env.APP_URL) origin = new URL(env.APP_URL).origin; } catch { /* use request origin */ }
       const form = new URLSearchParams({
         'payment_method_types[0]': 'card',
         'line_items[0][price_data][currency]': 'usd',
@@ -276,11 +287,12 @@ export async function handleApi(request, env) {
 
     if (path === '/api/prompt' && method === 'POST') {
       if (!env.GEMINI_API_KEY) return fail(501, 'Custom prompts are not available right now.');
+      if (!(await auth(request, env))) return fail(401, 'Please enter the circle again.');
       const mode = MODES.includes(body.mode) ? body.mode : 'group';
       const level = [1, 2, 3].includes(body.intimacyLevel) ? body.intimacyLevel : 1;
       const categories = cleanCategories(body.categories);
       const type = body.type === 'dare' ? 'dare' : 'truth';
-      const exclude = Array.isArray(body.excludeTexts) ? body.excludeTexts.slice(-10) : [];
+      const exclude = Array.isArray(body.excludeTexts) ? body.excludeTexts.filter((t) => typeof t === 'string').slice(-10).map((t) => t.slice(0, 200)) : [];
       const model = env.GEMINI_MODEL || 'gemini-3-flash-preview';
       const promptText = [
         `Generate a single ${type} for a game called "SpicyCircle".`,
@@ -308,7 +320,7 @@ export async function handleApi(request, env) {
       const data = await res.json().catch(() => ({}));
       const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('');
       if (!res.ok || !text) return fail(502, 'Custom prompt unavailable.');
-      const result = JSON.parse(text);
+      let result; try { result = JSON.parse(text); } catch { return fail(502, 'Custom prompt unavailable.'); }
       if (!result.text) return fail(502, 'Custom prompt unavailable.');
       return json({
         id: crypto.randomUUID(), text: String(result.text).slice(0, 500), type,
@@ -343,7 +355,7 @@ export async function handleApi(request, env) {
           if (String(err?.message || err).includes('UNIQUE')) continue;
           throw err;
         }
-        const player = { id: user.sub, name, displayName: name, isHost: true, joinedAt: now };
+        const player = { id: user.sub, name, displayName: name, isHost: true, joinedAt: now, avatar: cleanAvatar(body.avatar), online: true };
         await upsertPlayer(db, room.id, player, now);
         const state = initialState(room, player);
         await db.prepare(
@@ -364,9 +376,19 @@ export async function handleApi(request, env) {
       const existing = await db.prepare(
         'SELECT joined_at FROM players WHERE room_id = ? AND player_id = ?',
       ).bind(room.id, user.sub).first();
+      if (!existing) {
+        const count = await db.prepare('SELECT COUNT(*) AS n FROM players WHERE room_id = ?')
+          .bind(room.id).first();
+        const cap = room.mode === 'one-on-one' ? 2 : MAX_GROUP_PLAYERS;
+        if ((count?.n || 0) >= cap) {
+          return fail(409, room.mode === 'one-on-one'
+            ? 'This 1-on-1 room already has two players. Create a new room to play.'
+            : 'This room is full. Create a new room to play.');
+        }
+      }
       await upsertPlayer(db, room.id, {
         id: user.sub, name, isHost: room.host_id === user.sub,
-        joinedAt: existing?.joined_at || now,
+        joinedAt: existing?.joined_at || now, avatar: cleanAvatar(body.avatar),
       }, now);
       await db.prepare('UPDATE rooms SET last_active = ?, last_heartbeat = ? WHERE id = ?')
         .bind(now, now, room.id).run();
@@ -388,8 +410,10 @@ export async function handleApi(request, env) {
         const typingUntil = body.typing ? new Date(Date.now() + 4000).toISOString() : null;
         await db.prepare(
           `UPDATE players SET last_seen = ?, typing_until = ?,
-             name = COALESCE(?, name) WHERE room_id = ? AND player_id = ?`,
-        ).bind(now, typingUntil, body.name ? cleanName(body.name) : null, roomId, user.sub).run();
+             name = COALESCE(?, name), avatar = COALESCE(?, avatar)
+           WHERE room_id = ? AND player_id = ?`,
+        ).bind(now, typingUntil, body.name ? cleanName(body.name) : null,
+          body.avatar ? cleanAvatar(body.avatar) : null, roomId, user.sub).run();
         await db.prepare('UPDATE rooms SET last_active = ?, last_heartbeat = ? WHERE id = ?')
           .bind(now, now, roomId).run();
         const merged = await mergedState(db, room);
@@ -399,10 +423,17 @@ export async function handleApi(request, env) {
       if (action === 'state' && method === 'PUT') {
         const state = body.state;
         if (!state || typeof state !== 'object') return fail(400, 'Missing game state.');
+        const current = await db.prepare('SELECT version, state FROM game_state WHERE room_id = ?')
+          .bind(roomId).first();
+        if (room.host_id !== user.sub && current?.state) {
+          try {
+            const prev = JSON.parse(current.state);
+            state.mode = prev.mode; state.intimacyLevel = prev.intimacyLevel;
+            state.categories = prev.categories;
+          } catch { /* keep submitted state */ }
+        }
         const serialized = JSON.stringify({ ...state, roomId, roomCode: room.code, isLocal: false });
         if (serialized.length > MAX_STATE_BYTES) return fail(413, 'That response is too large to share.');
-        const current = await db.prepare('SELECT version FROM game_state WHERE room_id = ?')
-          .bind(roomId).first();
         const currentVersion = current?.version || 0;
         if (typeof body.version === 'number' && body.version < currentVersion) {
           const merged = await mergedState(db, room);

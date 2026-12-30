@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Settings, Volume2, VolumeX, Shield, Sparkles, Heart, Flame, X, Check, Lock } from 'lucide-react';
+import { Settings, Volume2, VolumeX, Shield, Sparkles, Heart, Flame, X, Check, Lock, Laugh, EyeOff } from 'lucide-react';
 import { IntimacyLevel, Category } from '../types/game';
 import { cn } from '../lib/utils';
 
@@ -24,6 +24,8 @@ const CATEGORIES: { id: Category; label: string; icon: any; color: string; premi
   { id: 'funny', label: 'Fun & Casual', icon: Heart, color: 'text-pink-400' },
   { id: 'spicy', label: 'Spicy & Bold', icon: Flame, color: 'text-rose-400', premium: true },
   { id: 'flirty', label: 'Flirty', icon: Sparkles, color: 'text-amber-400' },
+  { id: 'embarrassing', label: 'Embarrassing', icon: EyeOff, color: 'text-orange-400' },
+  { id: 'romantic', label: 'Romantic', icon: Heart, color: 'text-pink-300' },
 ];
 
 const INTIMACY_LEVELS: { id: IntimacyLevel; label: string; icon: any; description: string; premium?: boolean }[] = [
@@ -53,6 +55,10 @@ export default function SettingsModal({
       return;
     }
     setIntimacyLevel?.(level);
+    if (level === 1 && categories?.includes('spicy') && setCategories) {
+      const next = categories.filter(c => c !== 'spicy');
+      setCategories(next.length ? next : ['funny']);
+    }
   };
 
   const toggleCategory = (catId: Category, isLocked: boolean) => {
@@ -62,10 +68,9 @@ export default function SettingsModal({
     }
     if (!categories || !setCategories) return;
     if (categories.includes(catId)) {
-      if (categories.length > 1) {
-        setCategories(categories.filter(c => c !== catId));
-      }
+      if (categories.length > 1) setCategories(categories.filter(c => c !== catId));
     } else {
+      if (catId === 'spicy' && intimacyLevel === 1) setIntimacyLevel?.(2);
       setCategories([...categories, catId]);
     }
   };
@@ -84,7 +89,7 @@ export default function SettingsModal({
           initial={{ scale: 0.9, opacity: 0, y: 20 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          className="relative w-full max-w-lg bg-neutral-900 border border-white/10 rounded-[2.5rem] overflow-hidden shadow-2xl"
+          className="relative w-full max-w-lg bg-neutral-900 border border-white/10 rounded-[2.5rem] overflow-hidden shadow-2xl" role="dialog" aria-modal="true" aria-label="Settings"
         >
           {/* Header */}
           <div className="flex items-center justify-between p-6 border-b border-white/5">
@@ -95,7 +100,7 @@ export default function SettingsModal({
               <h2 className="text-xl font-black text-white tracking-tight">Settings</h2>
             </div>
             <button
-              onClick={onClose}
+              onClick={onClose} aria-label="Close settings"
               className="p-2 hover:bg-white/5 rounded-full text-white/40 transition-colors"
             >
               <X className="w-6 h-6" />
@@ -107,7 +112,7 @@ export default function SettingsModal({
             <section className="space-y-4">
               <h3 className="text-xs font-bold text-white/30 uppercase tracking-widest pl-1">Preferences</h3>
               <button
-                onClick={() => setSoundEnabled(!soundEnabled)}
+                onClick={() => setSoundEnabled(!soundEnabled)} aria-pressed={soundEnabled}
                 className={cn(
                   "w-full flex items-center justify-between p-4 rounded-2xl border transition-all",
                   soundEnabled 

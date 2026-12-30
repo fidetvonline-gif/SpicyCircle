@@ -1,8 +1,8 @@
-const CACHE_NAME = 'spicycircle-v2';
+const CACHE_NAME = 'spicycircle-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(['/'])));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/manifest.json', '/icon-192.png', '/icon-512.png'])));
 });
 
 self.addEventListener('activate', (event) => {

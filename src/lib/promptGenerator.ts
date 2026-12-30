@@ -27,13 +27,22 @@ export async function generatePrompt(
   try {
     return await requestCustomPrompt({ mode, intimacyLevel, categories, type, excludeTexts });
   } catch {
-    const pool = staticMatches.length > 0
-      ? staticMatches
-      : getFilteredPrompts(mode, intimacyLevel, ['funny'], type, excludeTexts);
+    // Relax in order, always keeping the requested Truth/Dare type:
+    // same categories ignoring repeats, then any category at this level,
+    // then any prompt of this type for the mode.
+    const allCats: Category[] = ['funny', 'embarrassing', 'deep', 'flirty', 'spicy', 'romantic'];
+    const pool = staticMatches.length > 0 ? staticMatches
+      : getFilteredPrompts(mode, intimacyLevel, categories, type, []).length > 0
+        ? getFilteredPrompts(mode, intimacyLevel, categories, type, [])
+        : getFilteredPrompts(mode, intimacyLevel, allCats, type, excludeTexts).length > 0
+          ? getFilteredPrompts(mode, intimacyLevel, allCats, type, excludeTexts)
+          : getFilteredPrompts(mode, 3, allCats, type, []);
     if (pool.length > 0) return pickStatic(pool);
     return {
       id: 'fallback-' + Math.random().toString(36).slice(2, 11),
-      text: "Tell a secret you've never told anyone.",
+      text: type === 'dare'
+        ? 'Do your best dramatic pose and hold it for 10 seconds.'
+        : "Tell a secret you've never told anyone.",
       type,
       category: categories[0] || 'funny',
       minIntimacy: intimacyLevel,

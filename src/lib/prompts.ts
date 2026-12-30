@@ -521,6 +521,10 @@ export const STATIC_PROMPTS: Prompt[] = [
   { id: "uq408", text: "If I was sexing u and my dick drove out from your pussy, will u put it back ur self, or should I be the one to put it back my self?", type: "truth", category: "spicy", minIntimacy: 3, mode: ["one-on-one"] },
   { id: "uq409", text: "Do you want to see my dick?", type: "truth", category: "spicy", minIntimacy: 3, mode: ["one-on-one"] },
   { id: "uq410", text: "Will u like your breast to be sucked while fucking?", type: "truth", category: "spicy", minIntimacy: 3, mode: ["group", "one-on-one"] },
+  { id: "dd1", text: "Look another player in the eye and tell them one thing you genuinely admire about them.", type: "dare", category: "deep", minIntimacy: 1, mode: ["group", "one-on-one"] },
+  { id: "dd2", text: "Share one goal for this year and let the circle hold you to it.", type: "dare", category: "deep", minIntimacy: 1, mode: ["group", "one-on-one"] },
+  { id: "dd3", text: "Apologise sincerely to someone in the circle for something small.", type: "dare", category: "deep", minIntimacy: 2, mode: ["group", "one-on-one"] },
+  { id: "dd4", text: "Tell the circle one fear you are ready to face, out loud.", type: "dare", category: "deep", minIntimacy: 2, mode: ["group", "one-on-one"] },
 ];
 
 export function getFilteredPrompts(

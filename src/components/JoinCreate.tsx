@@ -1,27 +1,29 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { createOnlineRoom, enterAsGuest, joinOnlineRoom } from '../lib/api';
+import { AVATARS, createOnlineRoom, enterAsGuest, joinOnlineRoom } from '../lib/api';
 import { GameMode, IntimacyLevel, Category } from '../types/game';
 import { Users, User, Flame, Heart, Sparkles, Plus, ArrowRight, Shield, HelpCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import HelpModal from './HelpModal';
-
-// Random string generator for guest identities and room codes
-const generateId = () => Math.random().toString(36).substr(2, 9);
+import SpicyPassModal from './SpicyPassModal';
 
 interface JoinCreateProps {
   playerName: string;
+  playerAvatar: string;
+  onAvatarChange: (avatar: string) => void;
   onJoin: (roomId: string, roomCode: string, isLocal: boolean, playerName: string) => void;
   onCreate: (roomId: string, roomCode: string, isLocal: boolean, playerName: string, settings?: any) => void;
 }
 
-export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateProps) {
+export default function JoinCreate({ playerName, playerAvatar, onAvatarChange, onJoin, onCreate }: JoinCreateProps) {
   const [view, setView] = useState<'initial' | 'create' | 'join'>('initial');
   const [localPlayerName, setLocalPlayerName] = useState(playerName);
   const [roomCode, setRoomCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  const [showPass, setShowPass] = useState(false);
+  const isPremium = localStorage.getItem('spicy_pass_unlocked') === 'true';
 
   // Create Settings
   const [isLocal, setIsLocal] = useState(false);
@@ -36,16 +38,16 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
       if (isLocal) {
         // Local mode: just generate a random ID, no server needed
         const localId = 'local-' + Math.random().toString(36).substring(2, 9);
-        onCreate(localId, 'LOCAL', true, localPlayerName.trim() || playerName, { mode, intimacyLevel: intimacy, categories });
+        onCreate(localId, 'LOCAL', true, localPlayerName.trim() || playerName, { mode, intimacyLevel: intimacy, categories, hostName: localPlayerName.trim() || playerName, hostAvatar: playerAvatar });
         return;
       }
 
       const name = localPlayerName.trim() || playerName;
-      const { online } = await enterAsGuest(name);
+      const { online } = await enterAsGuest(name, playerAvatar);
       if (!online) {
         throw new Error("Online rooms are unavailable right now. Try 'Local Party' mode instead!");
       }
-      const { room } = await createOnlineRoom({ mode, intimacyLevel: intimacy, categories, name });
+      const { room } = await createOnlineRoom({ mode, intimacyLevel: intimacy, categories, name, avatar: playerAvatar });
       onCreate(room.id, room.code, false, name);
     } catch (err: any) {
       const msg = err.message || String(err);
@@ -65,11 +67,11 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
     setError(null);
     try {
       const name = localPlayerName.trim() || playerName;
-      const { online } = await enterAsGuest(name);
+      const { online } = await enterAsGuest(name, playerAvatar);
       if (!online) {
         throw new Error("Online rooms are unavailable right now. Try 'Local Party' mode instead!");
       }
-      const { room } = await joinOnlineRoom(roomCode.toUpperCase(), name);
+      const { room } = await joinOnlineRoom(roomCode.trim().toUpperCase(), name, playerAvatar);
       onJoin(room.id, room.code, false, name);
     } catch (err: any) {
       console.error('Join error:', err);
@@ -85,11 +87,17 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
   };
 
   const toggleCategory = (cat: Category) => {
-    setCategories(prev => 
-      prev.includes(cat) 
-        ? prev.filter(c => c !== cat) 
-        : [...prev, cat]
-    );
+    if (cat === 'spicy' && !isPremium && !categories.includes(cat)) { setShowPass(true); return; }
+    if (cat === 'spicy' && !categories.includes(cat) && intimacy < 2) setIntimacy(2);
+    setCategories(prev => prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]);
+  };
+  const selectIntimacy = (lvl: IntimacyLevel) => {
+    if (lvl === 3 && !isPremium) { setShowPass(true); return; }
+    setIntimacy(lvl);
+    if (lvl === 1) setCategories(prev => {
+      const next = prev.filter(c => c !== 'spicy');
+      return next.length ? next : ['funny'];
+    });
   };
 
   return (
@@ -99,6 +107,7 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
       <div className="absolute bottom-1/4 left-1/4 w-[300px] h-[300px] bg-indigo-500/10 blur-[100px] rounded-full pointer-events-none" />
 
       <HelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />
+      <SpicyPassModal isOpen={showPass} onClose={() => setShowPass(false)} />
 
       <motion.div
         initial={{ opacity: 0, scale: 0.8 }}
@@ -138,7 +147,7 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
               type="text"
               value={localPlayerName}
               onChange={(e) => setLocalPlayerName(e.target.value)}
-              placeholder="Enter your name..."
+              placeholder="Enter your name..." maxLength={40} autoComplete="nickname" aria-label="Your display name"
               className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-rose-500 transition-all pl-12"
             />
             <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/20" />
@@ -225,14 +234,14 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
                 {[1, 2, 3].map((lvl) => (
                   <button
                     key={lvl}
-                    onClick={() => setIntimacy(lvl as IntimacyLevel)}
+                    onClick={() => selectIntimacy(lvl as IntimacyLevel)} aria-pressed={intimacy === lvl}
                     className={cn(
                       "flex-1 py-3 rounded-xl border transition-all flex items-center justify-center gap-1",
                       intimacy === lvl ? "bg-rose-500 border-rose-500 text-white" : "bg-white/5 border-white/10 text-white/40"
                     )}
                   >
                     <Flame className={cn("w-4 h-4", intimacy >= lvl ? "fill-current" : "")} />
-                    {lvl === 1 ? 'Chill' : lvl === 2 ? 'Medium' : 'Spicy'}
+                    {lvl === 1 ? 'Chill' : lvl === 2 ? 'Medium' : isPremium ? 'Spicy' : 'Spicy 🔒'}
                   </button>
                 ))}
               </div>
@@ -244,20 +253,22 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
                 {(['funny', 'embarrassing', 'deep', 'flirty', 'spicy', 'romantic'] as Category[]).map((cat) => (
                   <button
                     key={cat}
-                    onClick={() => toggleCategory(cat)}
+                    onClick={() => toggleCategory(cat)} aria-pressed={categories.includes(cat)}
                     className={cn(
                       "px-4 py-2 rounded-full border text-xs font-bold transition-all",
                       categories.includes(cat) ? "bg-white text-black border-white" : "bg-white/5 border-white/10 text-white/40"
                     )}
                   >
-                    {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                    {cat.charAt(0).toUpperCase() + cat.slice(1)}{cat === 'spicy' && !isPremium ? ' 🔒' : ''}
                   </button>
                 ))}
               </div>
             </div>
 
+            {categories.length === 0 && <p className="text-amber-300 text-sm text-center">Pick at least one category to start.</p>}
+            {!isPremium && <p className="text-white/40 text-xs text-center">Level 3 and the Spicy category are part of Spicy Pass. Everything else is free.</p>}
             {error && (
-              <p className="text-rose-500 text-sm text-center font-medium bg-rose-500/10 p-3 rounded-xl border border-rose-500/20">{error}</p>
+              <p role="alert" className="text-rose-500 text-sm text-center font-medium bg-rose-500/10 p-3 rounded-xl border border-rose-500/20">{error}</p>
             )}
 
             <div className="flex gap-3 pt-4">
@@ -289,7 +300,9 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
               <input
                 type="text"
                 value={roomCode}
-                onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                onKeyDown={(e) => { if (e.key === 'Enter' && roomCode.length === 6) void handleJoin(); }}
+                autoComplete="off" aria-label="Room code"
                 placeholder="ENTER CODE"
                 maxLength={6}
                 className="w-full bg-white/5 border border-white/10 rounded-2xl p-6 text-center text-3xl font-black tracking-[0.5em] focus:outline-none focus:border-rose-500 transition-all placeholder:text-white/10"
@@ -309,7 +322,7 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
               </button>
               <button
                 onClick={handleJoin}
-                disabled={loading || roomCode.length < 4}
+                disabled={loading || roomCode.length !== 6}
                 className="flex-[2] py-4 bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white font-bold rounded-2xl shadow-xl shadow-indigo-500/20 transition-all"
               >
                 {loading ? 'Joining...' : 'Join Room'}

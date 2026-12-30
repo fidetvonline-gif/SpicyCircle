@@ -2,11 +2,11 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Flame, Check, X, Sparkles, Zap, ShieldCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { createCheckoutSession, enterAsGuest, loadGuest } from '../lib/api';
 
 interface SpicyPassModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onUpgrade: () => void;
 }
 
 const FEATURES = [
@@ -18,19 +18,19 @@ const FEATURES = [
   },
   {
     title: 'Spicy & Bold Categories',
-    description: 'Access 500+ premium prompts designed to push boundaries.',
+    description: 'Access the boldest prompts in the circle, designed to push boundaries.',
     icon: Sparkles,
     color: 'text-amber-500'
   },
   {
     title: 'AI Custom Prompts',
-    description: 'Personalized truths and dares generated specifically for your dynamic.',
+    description: 'Extra custom truths and dares when the server prompt service is available.',
     icon: Zap,
     color: 'text-indigo-500'
   }
 ];
 
-export default function SpicyPassModal({ isOpen, onClose, onUpgrade }: SpicyPassModalProps) {
+export default function SpicyPassModal({ isOpen, onClose }: SpicyPassModalProps) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -40,18 +40,11 @@ export default function SpicyPassModal({ isOpen, onClose, onUpgrade }: SpicyPass
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      
-      const data = await response.json();
-      
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        throw new Error(data.error || 'Failed to create checkout session');
-      }
+      const guest = loadGuest();
+      if (!guest?.token) await enterAsGuest(guest?.name || 'Player', guest?.avatar);
+      const data = await createCheckoutSession();
+      if (data.url) window.location.href = data.url;
+      else throw new Error('Failed to create checkout session');
     } catch (err: any) {
       console.error('Checkout error:', err);
       setError(err.message);
@@ -81,7 +74,7 @@ export default function SpicyPassModal({ isOpen, onClose, onUpgrade }: SpicyPass
               <Flame className="w-32 h-32 rotate-12" />
             </div>
             <div className="absolute top-4 right-4">
-               <button onClick={onClose} className="p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors">
+               <button onClick={onClose} aria-label="Close Spicy Pass" className="p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors">
                  <X className="w-5 h-5" />
                </button>
             </div>
@@ -126,7 +119,7 @@ export default function SpicyPassModal({ isOpen, onClose, onUpgrade }: SpicyPass
                 {!loading && <Zap className="w-4 h-4 fill-current" />}
               </button>
               <p className="text-[10px] text-center text-white/20 px-8">
-                Secure checkout via Stripe. One-time purchase. Permanent unlock.
+                Secure checkout via Stripe. One-time purchase. Unlocks on this device/browser.
               </p>
             </div>
           </div>

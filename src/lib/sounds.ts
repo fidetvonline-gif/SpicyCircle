@@ -2,6 +2,7 @@ const audioCtx = typeof window !== 'undefined' ? new (window.AudioContext || (wi
 
 function playTone(freq: number, type: OscillatorType, duration: number, volume: number) {
   if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') void audioCtx.resume().catch(() => {});
   
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();

@@ -21,15 +21,18 @@ interface GameRoomProps {
     mode: GameMode;
     intimacyLevel: IntimacyLevel;
     categories: Category[];
+    hostName?: string;
+    hostAvatar?: string;
   };
   playerId: string;
   playerName: string;
+  playerAvatar?: string;
   soundEnabled: boolean;
   onToggleSound: () => void;
   onExit: () => void;
 }
 
-export default function GameRoom({ roomId, roomCode, isLocal, localSettings, playerId, playerName, soundEnabled, onToggleSound, onExit }: GameRoomProps) {
+export default function GameRoom({ roomId, roomCode, isLocal, localSettings, playerId, playerName, playerAvatar = '🔥', soundEnabled, onToggleSound, onExit }: GameRoomProps) {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [loading, setLoading] = useState(true);
   const [copying, setCopying] = useState(false);
@@ -44,6 +47,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   const [showHistory, setShowHistory] = useState(false);
   const [customPromptMode, setCustomPromptMode] = useState(false);
   const [customPromptText, setCustomPromptText] = useState('');
+  const [customPromptType, setCustomPromptType] = useState<'truth' | 'dare'>('truth');
   const [isTyping, setIsTyping] = useState(false);
   const [activeLocalPlayerId, setActiveLocalPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,22 +69,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
   const [remoteTyping, setRemoteTyping] = useState<{ [id: string]: boolean }>({});
 
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('payment') === 'success') {
-      setIsPremium(true);
-      localStorage.setItem('spicy_pass_unlocked', 'true');
-      playSound('complete');
-      confetti({
-        particleCount: 150,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#f43f5e', '#fb923c', '#fbbf24']
-      });
-      // Clean up URL
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-  }, []);
+  useEffect(() => { setIsPremium(localStorage.getItem('spicy_pass_unlocked') === 'true'); }, []);
 
   useEffect(() => {
     setResponseInput('');
@@ -102,9 +91,11 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     let ignore = false;
 
     if (isLocal) {
-      const savedState = localStorage.getItem(`spicy_gameState_${roomId}`);
-      if (savedState) {
-        setGameState(JSON.parse(savedState));
+      let savedState: GameState | null = null;
+      try { savedState = JSON.parse(localStorage.getItem(`spicy_gameState_${roomId}`) || 'null'); } catch { savedState = null; }
+      if (savedState && Array.isArray(savedState.players)) {
+        setGameState(savedState);
+        setActiveLocalPlayerId(savedState.currentPlayerId || savedState.players[0]?.id || null);
       } else {
         setGameState({
           roomId,
@@ -113,14 +104,19 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
           mode: localSettings?.mode || 'group',
           intimacyLevel: localSettings?.intimacyLevel || 1,
           categories: localSettings?.categories || ['funny', 'embarrassing'],
-          players: [],
+          players: [{
+            id: 'local-host', name: localSettings?.hostName || playerName,
+            displayName: localSettings?.hostName || playerName, isHost: true,
+            joinedAt: new Date().toISOString(), avatar: localSettings?.hostAvatar || playerAvatar, online: true,
+          }],
           status: 'waiting',
           currentPlayerId: null,
           targetPlayerId: null,
           currentPrompt: null,
-          currentResponse: null,
+          responses: {}, reactions: {}, history: [],
           turnIndex: 0,
         });
+        setActiveLocalPlayerId('local-host');
       }
       setLoading(false);
       return;
@@ -146,15 +142,15 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     const initRoom = async () => {
       try {
         const snap = roomCode && roomCode !== 'LOCAL'
-          ? await joinOnlineRoom(roomCode, playerName)
-          : await pollRoom(roomId, false, playerName);
+          ? await joinOnlineRoom(roomCode, playerName, playerAvatar)
+          : await pollRoom(roomId, false, playerName, playerAvatar);
         if (ignore) return;
         versionRef.current = 0;
         applySnapshot(snap);
         setLoading(false);
         pollTimer = setInterval(async () => {
           try {
-            applySnapshot(await pollRoom(roomId, typingRef.current, playerName));
+            applySnapshot(await pollRoom(roomId, typingRef.current, playerName, playerAvatar));
           } catch (err: any) {
             if (err?.status === 410) {
               // Host exited or the room timed out: closed for good.
@@ -206,6 +202,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         setGameState(err.data.state);
       } else {
         console.error('Room sync error:', err);
+        setError(err?.status === 413 ? 'That photo is too large to share. Try a smaller one.' : 'Could not sync with the room. Check your connection and try again.');
+        setTimeout(() => setError(null), 4000);
       }
     }
   };
@@ -237,19 +235,6 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     
   };
 
-  const handleUpgrade = () => {
-    setIsPremium(true);
-    localStorage.setItem('spicy_pass_unlocked', 'true');
-    setShowSpicyPass(false);
-    playSound('complete');
-    confetti({
-      particleCount: 150,
-      spread: 70,
-      origin: { y: 0.6 },
-      colors: ['#f43f5e', '#fb923c', '#fbbf24']
-    });
-  };
-
   const switchLocalPlayer = (id: string) => {
     setActiveLocalPlayerId(id);
     setResponseInput('');
@@ -264,12 +249,17 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
   const addLocalPlayer = () => {
     if (!newPlayerName.trim() || !gameState) return;
+    if (gameState.players.length >= 20) { setError('Local Party supports up to 20 players.'); return; }
+    if (gameState.players.some(p => p.name.trim().toLowerCase() === newPlayerName.trim().toLowerCase())) {
+      setError('That name is already in the circle. Add a nickname to tell players apart.'); return;
+    }
+    setError(null);
     const newPlayer: Player = {
       id: Math.random().toString(36).substr(2, 9),
       name: newPlayerName.trim(),
       displayName: newPlayerName.trim(),
       isHost: gameState.players.length === 0,
-      joinedAt: new Date().toISOString(),
+      joinedAt: new Date().toISOString(), avatar: ['😏','❤️','😂','😳','👑','🌶️','✨','🔥'][gameState.players.length % 8], online: true,
     };
     updateGameState({
       ...gameState,
@@ -286,14 +276,27 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     });
   };
 
-  const copyRoomCode = () => {
-    navigator.clipboard.writeText(roomCode);
-    setCopying(true);
-    setTimeout(() => setCopying(false), 2000);
+  const copyRoomCode = async () => {
+    try {
+      await navigator.clipboard.writeText(roomCode);
+      setCopying(true);
+      setTimeout(() => setCopying(false), 2000);
+    } catch {
+      setError(`Room code: ${roomCode} — copy it manually to share.`);
+      setTimeout(() => setError(null), 4000);
+    }
+  };
+  const shareRoom = async () => {
+    const text = `Join my SpicyCircle room with code ${roomCode}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'SpicyCircle', text, url: window.location.origin });
+      else await copyRoomCode();
+    } catch { /* user cancelled share sheet */ }
   };
 
   const startGame = () => {
     if (!gameState || gameState.players.length < 2) return;
+    if (gameState.mode === 'one-on-one' && gameState.players.length !== 2) { setError('1-on-1 needs exactly two players.'); return; }
     playSound('start');
     const firstPlayer = gameState.players[0];
     const targetPlayer = gameState.players[1];
@@ -306,7 +309,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   };
 
   const spin = () => {
-    if (!gameState || isSpinning || gameState.players.length === 0) return;
+    if (!gameState || isSpinning || gameState.players.length < 2) return;
+    if (!isLocal && !gameState.players.find(p => p.id === playerId)?.isHost) return;
     setIsSpinning(true);
     playSound('spin');
     
@@ -427,15 +431,22 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result as string;
-        // Room state has a size limit, so large images may be rejected on sync
-        setResponseImage(base64);
-      };
-      reader.readAsDataURL(file);
-    }
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setError('Please choose an image file.'); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      setResponseImage(canvas.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); setError('That image could not be read. Try another photo.'); };
+    img.src = url;
   };
 
   const submitResponse = () => {
@@ -463,7 +474,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     updateGameState({ 
       ...currentGameState, 
       responses: newResponses,
-      reactions: {} // Reset reactions for the new result
+      reactions: currentGameState.reactions || {}
     });
 
     // Local mode auto-switch to next answerer or back to asker
@@ -498,10 +509,10 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       } 
     };
 
-    updateGameState({ 
-      ...currentGameState, 
+    updateGameState({
+      ...currentGameState,
       responses: newResponses,
-      reactions: {}
+      reactions: currentGameState.reactions || {}
     });
 
     // Local mode auto-switch logic (same as submit)
@@ -528,8 +539,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     const customPrompt = {
       id: 'custom-' + Math.random().toString(36).substring(2, 9),
       text: customPromptText.trim(),
-      type: 'truth' as const, // Default to truth for custom
-      category: 'funny' as const,
+      type: customPromptType,
+      category: gameState.categories[0] || 'funny',
       minIntimacy: gameState.intimacyLevel,
       mode: [gameState.mode]
     };
@@ -596,7 +607,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     : gameState.players.filter(p => p.id !== gameState.currentPlayerId);
   
   const allResponded = allAnswerers.every(p => gameState.responses?.[p.id]);
-  const isTargetTyping = targetPlayer && remoteTyping[targetPlayer.id];
+  const typingNames = gameState.players.filter(p => remoteTyping[p.id] && p.id !== playerId).map(p => p.displayName || p.name);
+  const isTargetTyping = typingNames.length > 0;
 
   const reactions = [
     { emoji: '😂', label: 'Funny' },
@@ -627,7 +639,6 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       <SpicyPassModal 
         isOpen={showSpicyPass}
         onClose={() => setShowSpicyPass(false)}
-        onUpgrade={handleUpgrade}
       />
       
       <SettingsModal 
@@ -637,7 +648,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         setSoundEnabled={(enabled) => {
           if (enabled !== soundEnabled) onToggleSound();
         }}
-        isHost={gameState.players.find(p => p.id === effectivePlayerId)?.isHost || false}
+        isHost={isLocal || gameState.players.find(p => p.id === playerId)?.isHost || false}
         intimacyLevel={gameState.intimacyLevel as any}
         setIntimacyLevel={handleUpdateIntimacy}
         categories={gameState.categories}
@@ -681,7 +692,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
           <button
             onClick={() => setShowHelp(true)}
             className="p-2 bg-white/5 hover:bg-white/10 text-white/60 rounded-full transition-all"
-            title="Help"
+            title="Help" aria-label="Help"
           >
             <HelpCircle className="w-5 h-5" />
           </button>
@@ -689,20 +700,20 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
           <button
             onClick={() => setShowHistory(true)}
             className="p-2 bg-white/5 hover:bg-white/10 text-white/60 rounded-full transition-all"
-            title="History"
+            title="History" aria-label="History"
           >
             <History className="w-5 h-5" />
           </button>
 
           <button
-            onClick={() => setShowSettings(true)}
+            onClick={() => setShowSettings(true)} aria-label="Settings"
             className="p-2 bg-white/5 hover:bg-white/10 text-white/60 rounded-full transition-all"
           >
             <Settings className="w-5 h-5" />
           </button>
           {!isLocal && (
             <button
-              onClick={copyRoomCode}
+              onClick={copyRoomCode} aria-label={`Copy room code ${roomCode}`}
               className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-full text-sm transition-all border border-white/10"
             >
               {copying ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
@@ -715,7 +726,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
             </div>
           )}
           <button
-            onClick={handleExit}
+            onClick={handleExit} aria-label={isLocal ? 'Exit party' : 'Exit room (host exit closes the room)'}
+            title={isLocal ? 'Exit party' : 'Exit room'}
             className="p-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 rounded-full transition-all"
           >
             <LogOut className="w-5 h-5" />
@@ -728,7 +740,12 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
           <div className="flex flex-col gap-8 py-8">
             <div className="text-center space-y-2">
               <h2 className="text-3xl font-bold text-white">{isLocal ? 'Party Setup' : 'Lobby'}</h2>
-              <p className="text-white/60">{isLocal ? 'Add players to start the circle' : 'Waiting for players to join...'}</p>
+              <p className="text-white/60">{isLocal ? 'Add players to start the circle' : gameState.players.length < 2 ? `Share code ${roomCode} — waiting for at least one more player.` : 'Everyone ready? The host can start the game.'}</p>
+              {!isLocal && (
+                <button onClick={shareRoom} className="mx-auto mt-3 px-5 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all">
+                  Share room code {roomCode}
+                </button>
+              )}
             </div>
 
             {isLocal && (
@@ -738,7 +755,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   value={newPlayerName}
                   onChange={(e) => setNewPlayerName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && addLocalPlayer()}
-                  placeholder="Player Name"
+                  placeholder="Player Name" maxLength={40} aria-label="New player name"
                   className="flex-1 bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:border-rose-500 transition-all"
                 />
                 <button
@@ -763,11 +780,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                       className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-rose-500 to-indigo-500 flex items-center justify-center text-white font-bold">
-                          {(player.displayName || player.name)[0]}
+                        <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-rose-500 to-indigo-500 flex items-center justify-center text-lg" aria-hidden="true">
+                          {player.avatar || (player.displayName || player.name)[0]}
+                          {!isLocal && <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-950 ${player.online === false ? 'bg-white/30' : 'bg-emerald-400'}`} />}
                         </div>
                         <div>
-                          <p className="text-white font-medium">{player.displayName || player.name}</p>
+                          <p className="text-white font-medium">{player.displayName || player.name}{player.isHost ? ' · Host' : ''}</p>
+                          {!isLocal && <p className="text-xs text-white/40">{player.online === false ? 'Away — refresh or rejoin with the code' : 'Online'}</p>}
                         </div>
                       </div>
                       {isLocal && (
@@ -863,11 +882,11 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   >
                     <button
                       onClick={spin}
-                      disabled={isSpinning}
+                      disabled={isSpinning || (!isLocal && !gameState.players.find(p => p.id === playerId)?.isHost)}
                       className="px-8 py-4 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-2xl shadow-xl shadow-indigo-500/20 transition-all flex items-center justify-center gap-2 mx-auto"
                     >
                       <RotateCcw className={cn("w-5 h-5", isSpinning && "animate-spin")} />
-                      {isSpinning ? 'Spinning...' : 'Pick a Player'}
+                      {isSpinning ? 'Spinning...' : !isLocal && !gameState.players.find(p => p.id === playerId)?.isHost ? 'Waiting for host to pick...' : 'Pick a Player'}
                     </button>
                   </motion.div>
                 ) : (
@@ -893,7 +912,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                     transition={{ duration: 1.5, repeat: Infinity }}
                                     className="text-rose-400 text-xs font-bold lowercase tracking-widest"
                                   >
-                                    Typing...
+                                    {typingNames.join(', ')} typing...
                                   </motion.div>
                                 )}
                               </div>
@@ -903,10 +922,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                           )
                         )}
                       </h2>
-                      {targetPlayer && (
+                      {gameState.mode === 'one-on-one' && targetPlayer && (
                         <p className="text-rose-400 font-bold">
                           Target: {isAnswerer ? "YOU" : targetPlayer.displayName || targetPlayer.name}
                         </p>
+                      )}
+                      {gameState.mode === 'group' && gameState.currentPrompt && (
+                        <p className="text-rose-400 font-bold">Everyone except the asker answers</p>
                       )}
                     </div>
 
@@ -921,7 +943,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                             <Sparkles className="w-12 h-12 text-blue-400" />
                           </div>
                           <span className="block text-blue-400 font-bold text-lg mb-1">Truth</span>
-                          <span className="text-white/40 text-xs">Pick for {targetPlayer?.displayName || targetPlayer?.name}</span>
+                          <span className="text-white/40 text-xs">{gameState.mode === 'one-on-one' ? `Pick for ${targetPlayer?.displayName || targetPlayer?.name || 'your partner'}` : 'Everyone else answers'}</span>
                         </button>
                         <button
                           onClick={() => handleSelectType('dare')}
@@ -932,7 +954,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                             <Flame className="w-12 h-12 text-rose-400" />
                           </div>
                           <span className="block text-rose-400 font-bold text-lg mb-1">Dare</span>
-                          <span className="text-white/40 text-xs">Pick for {targetPlayer?.displayName || targetPlayer?.name}</span>
+                          <span className="text-white/40 text-xs">{gameState.mode === 'one-on-one' ? `Pick for ${targetPlayer?.displayName || targetPlayer?.name || 'your partner'}` : 'Everyone else answers'}</span>
                         </button>
 
                         {isAsker && (
@@ -955,8 +977,14 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                   <span className="text-[10px] font-black uppercase tracking-widest text-rose-500">Custom Challenge</span>
                                   <button onClick={() => setCustomPromptMode(false)} className="text-white/20 hover:text-white"><X className="w-4 h-4" /></button>
                                 </div>
+                                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Custom challenge type">
+                                  {(['truth', 'dare'] as const).map(t => (
+                                    <button key={t} type="button" aria-pressed={customPromptType === t} onClick={() => setCustomPromptType(t)}
+                                      className={`py-2 rounded-xl text-xs font-black uppercase tracking-widest border ${customPromptType === t ? 'bg-rose-500 border-rose-500 text-white' : 'bg-white/5 border-white/10 text-white/40'}`}>{t}</button>
+                                  ))}
+                                </div>
                                 <textarea
-                                  value={customPromptText}
+                                  value={customPromptText} maxLength={500} aria-label="Custom challenge text"
                                   onChange={(e) => setCustomPromptText(e.target.value)}
                                   placeholder="Type your truth or dare here..."
                                   className="w-full bg-black/20 border border-white/10 rounded-2xl p-4 text-sm focus:outline-none focus:border-rose-500 transition-all min-h-[100px] resize-none"
@@ -1015,7 +1043,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                       <div key={pid} className="space-y-2">
                                         <div className="flex items-center gap-2">
                                           <div className="w-6 h-6 bg-rose-500 rounded-full flex items-center justify-center text-[10px] font-bold">
-                                            {p?.name[0]}
+                                            {p?.avatar || p?.name[0]}
                                           </div>
                                           <span className="text-xs font-bold text-white/60">{p?.displayName || p?.name}</span>
                                         </div>
@@ -1068,7 +1096,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                         {reactions.map((r) => (
                                           <button
                                             key={r.emoji}
-                                            onClick={() => handleReaction(r.emoji)}
+                                            onClick={() => handleReaction(r.emoji)} aria-label={`React ${r.label}`} aria-pressed={gameState.reactions?.[effectivePlayerId || ''] === r.emoji}
                                             className="w-10 h-10 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full flex items-center justify-center transition-all active:scale-90"
                                           >
                                             {r.emoji}
@@ -1087,7 +1115,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                           </div>
                         )}
 
-                        {isAsker && (
+                        {(isAsker || (!isLocal && gameState.players.find(p => p.id === playerId)?.isHost)) && (
                           <div className="mt-8 flex gap-3">
                             <button
                               onClick={() => {
@@ -1175,7 +1203,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                 gameState.currentPlayerId === player.id ? "bg-rose-500 text-white" : 
                 gameState.targetPlayerId === player.id ? "bg-indigo-500 text-white" : "bg-white/10"
               )}>
-                {(player.displayName || player.name)[0]}
+                {player.avatar || (player.displayName || player.name)[0]}
               </div>
               <div className="flex flex-col">
                 <span className="text-xs font-medium whitespace-nowrap leading-none">{player.displayName || player.name}</span>
@@ -1187,63 +1215,9 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         </div>
       </footer>
 
-      {/* Settings Modal */}
-      <AnimatePresence>
-        {showSettings && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowSettings(false)}
-              className="absolute inset-0 bg-black/90"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative w-full max-w-sm bg-neutral-900 border border-white/10 rounded-[2.5rem] p-8 shadow-2xl"
-            >
-              <h3 className="text-2xl font-black text-white mb-6">Settings</h3>
-              
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
-                  <div className="flex items-center gap-3">
-                    {soundEnabled ? <Volume2 className="w-5 h-5 text-rose-500" /> : <VolumeX className="w-5 h-5 text-white/20" />}
-                    <div>
-                      <p className="text-white font-bold text-sm">Sound Effects</p>
-                      <p className="text-white/40 text-[10px] uppercase tracking-widest">In-game audio</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={onToggleSound}
-                    className={cn(
-                      "w-12 h-6 rounded-full transition-all relative",
-                      soundEnabled ? "bg-rose-500" : "bg-white/10"
-                    )}
-                  >
-                    <motion.div
-                      animate={{ x: soundEnabled ? 24 : 4 }}
-                      className="absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm"
-                    />
-                  </button>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setShowSettings(false)}
-                className="w-full mt-8 py-4 bg-white text-black font-black rounded-2xl transition-all active:scale-95"
-              >
-                Done
-              </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
       {/* Local Mode Player Switcher */}
       {isLocal && gameState.status === 'playing' && (
-        <div className="fixed bottom-6 left-6 z-[120] flex flex-col gap-2">
+        <div className="fixed bottom-24 left-4 right-4 sm:right-auto z-[120] flex flex-col gap-2">
           <p className="text-[10px] font-black uppercase tracking-widest text-white/40 px-2">Playing As</p>
           <div className="flex flex-wrap gap-2">
             {gameState.players.map(p => (
@@ -1362,14 +1336,12 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   >
                     {gameState.currentPrompt.type === 'truth' ? 'Submit Response' : 'Done!'}
                   </button>
-                  {gameState.currentPrompt.type === 'dare' && (
-                    <button
-                      onClick={skipResponse}
-                      className="col-span-2 py-3 bg-white/5 hover:bg-white/10 text-white/40 font-bold rounded-2xl transition-all text-sm"
-                    >
-                      Skip this Dare
-                    </button>
-                  )}
+                  <button
+                    onClick={skipResponse}
+                    className="col-span-2 py-3 bg-white/5 hover:bg-white/10 text-white/40 font-bold rounded-2xl transition-all text-sm"
+                  >
+                    Skip this {gameState.currentPrompt.type === 'dare' ? 'Dare' : 'Truth'}
+                  </button>
                 </div>
               </div>
 

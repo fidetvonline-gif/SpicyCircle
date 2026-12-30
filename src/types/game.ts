@@ -8,6 +8,8 @@ export interface Player {
   displayName?: string;
   isHost: boolean;
   joinedAt: string;
+  avatar?: string;
+  online?: boolean;
 }
 
 export interface GameSettings {
@@ -55,6 +57,6 @@ export interface Room {
   intimacy_level: IntimacyLevel;
   categories: Category[];
   host_id: string;
-  status: 'waiting' | 'playing' | 'finished';
+  status: 'waiting' | 'playing' | 'finished' | 'closed';
   created_at: string;
 }

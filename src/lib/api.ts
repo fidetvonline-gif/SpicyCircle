@@ -4,14 +4,19 @@ export interface Guest {
   id: string;
   name: string;
   token: string | null;
+  avatar?: string;
 }
+
+export const AVATARS = ['🔥', '😏', '❤️', '😂', '😳', '👑', '🌶️', '✨'];
 
 const GUEST_KEY = 'spicy_guest';
 
 export function loadGuest(): Guest | null {
   try {
     const raw = localStorage.getItem(GUEST_KEY);
-    return raw ? (JSON.parse(raw) as Guest) : null;
+    if (!raw) return null;
+    const guest = JSON.parse(raw) as Guest;
+    return guest && typeof guest.id === 'string' ? guest : null;
   } catch {
     return null;
   }
@@ -43,11 +48,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 /** Signed guest identity from the Cloudflare API. Falls back to a local-only
  *  guest (Local Party still works) when the online service is unreachable. */
-export async function enterAsGuest(name: string): Promise<{ guest: Guest; online: boolean }> {
+export async function enterAsGuest(name: string, avatar = '🔥'): Promise<{ guest: Guest; online: boolean }> {
   const existing = loadGuest();
   try {
     if (existing?.token) {
-      const guest = { ...existing, name };
+      const guest = { ...existing, name, avatar };
       saveGuest(guest);
       return { guest, online: true };
     }
@@ -55,7 +60,7 @@ export async function enterAsGuest(name: string): Promise<{ guest: Guest; online
       method: 'POST',
       body: JSON.stringify({ name }),
     });
-    const guest = { id: data.playerId, name: data.name, token: data.token };
+    const guest = { id: data.playerId, name: data.name, token: data.token, avatar };
     saveGuest(guest);
     return { guest, online: true };
   } catch {
@@ -63,8 +68,10 @@ export async function enterAsGuest(name: string): Promise<{ guest: Guest; online
       id: 'guest-' + Math.random().toString(36).slice(2, 11),
       name,
       token: null,
+      avatar,
     };
     guest.name = name;
+    guest.avatar = avatar;
     saveGuest(guest);
     return { guest, online: false };
   }
@@ -82,21 +89,22 @@ export function createOnlineRoom(settings: {
   intimacyLevel: IntimacyLevel;
   categories: Category[];
   name: string;
+  avatar?: string;
 }) {
   return request<RoomSnapshot>('/api/rooms', { method: 'POST', body: JSON.stringify(settings) });
 }
 
-export function joinOnlineRoom(code: string, name: string) {
+export function joinOnlineRoom(code: string, name: string, avatar?: string) {
   return request<RoomSnapshot>('/api/rooms/join', {
     method: 'POST',
-    body: JSON.stringify({ code, name }),
+    body: JSON.stringify({ code, name, avatar }),
   });
 }
 
-export function pollRoom(roomId: string, typing: boolean, name: string) {
+export function pollRoom(roomId: string, typing: boolean, name: string, avatar?: string) {
   return request<RoomSnapshot>(`/api/rooms/${roomId}/poll`, {
     method: 'POST',
-    body: JSON.stringify({ typing, name }),
+    body: JSON.stringify({ typing, name, avatar }),
   });
 }
 
@@ -123,4 +131,8 @@ export function requestCustomPrompt(input: {
   excludeTexts: string[];
 }) {
   return request<Prompt>('/api/prompt', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function createCheckoutSession() {
+  return request<{ url: string }>('/api/create-checkout-session', { method: 'POST', body: '{}' });
 }

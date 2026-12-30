@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { enterAsGuest, loadGuest, type Guest } from './lib/api';
+import { AVATARS, enterAsGuest, loadGuest, type Guest } from './lib/api';
 import JoinCreate from './components/JoinCreate';
 import GameRoom from './components/GameRoom';
 import InstallPrompt from './components/InstallPrompt';
@@ -14,15 +14,28 @@ export default function App() {
   const [currentRoomCode, setCurrentRoomCode] = useState<string | null>(() => localStorage.getItem('spicy_roomCode'));
   const [isLocal, setIsLocal] = useState(() => localStorage.getItem('spicy_isLocal') === 'true');
   const [localSettings, setLocalSettings] = useState<any>(() => {
-    const saved = localStorage.getItem('spicy_localSettings');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('spicy_localSettings');
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
   });
+  const [avatar, setAvatar] = useState(() => loadGuest()?.avatar || localStorage.getItem('spicy_avatar') || '🔥');
+  const [notice, setNotice] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('spicy_soundEnabled') !== 'false');
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
 
   useEffect(() => {
     setLoading(false);
+    const payment = new URLSearchParams(window.location.search).get('payment');
+    if (payment === 'success') {
+      localStorage.setItem('spicy_pass_unlocked', 'true');
+      setNotice('Spicy Pass unlocked on this device. Extra Spicy is open.');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (payment === 'cancel') {
+      setNotice('Checkout cancelled. No payment was taken.');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
   }, []);
 
   useEffect(() => {
@@ -35,11 +48,12 @@ export default function App() {
     if (localSettings) localStorage.setItem('spicy_localSettings', JSON.stringify(localSettings));
     else localStorage.removeItem('spicy_localSettings');
     localStorage.setItem('spicy_soundEnabled', String(soundEnabled));
-  }, [displayName, currentRoomId, currentRoomCode, isLocal, localSettings, soundEnabled]);
+    localStorage.setItem('spicy_avatar', avatar);
+  }, [displayName, currentRoomId, currentRoomCode, isLocal, localSettings, soundEnabled, avatar]);
 
   const handleLogin = async () => {
     const name = displayName.trim() || `Player ${Math.random().toString(36).slice(2, 6)}`;
-    const { guest, online } = await enterAsGuest(name);
+    const { guest, online } = await enterAsGuest(name, avatar);
     setConnectionError(!online);
     setSession(guest);
   };
@@ -73,6 +87,9 @@ export default function App() {
             <Flame className="w-14 h-14 text-white" />
           </div>
           <h1 className="text-6xl font-black tracking-tighter mb-4">SpicyCircle</h1>
+          {notice && (
+            <div role="status" className="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-emerald-300 text-sm font-medium">{notice}</div>
+          )}
           {connectionError && (
             <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-500 text-sm font-medium">
               Online rooms are unavailable right now. Local Party still works.
@@ -83,14 +100,26 @@ export default function App() {
           </p>
 
           <div className="mb-6 space-y-2">
-            <label className="text-[10px] font-black uppercase tracking-widest text-white/40 block text-left px-2">Your Display Name</label>
+            <label htmlFor="display-name" className="text-[10px] font-black uppercase tracking-widest text-white/40 block text-left px-2">Your Display Name</label>
             <input
+              id="display-name"
               type="text"
+              maxLength={40}
+              autoComplete="nickname"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void handleLogin(); }}
               placeholder="Enter your name..."
               className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white text-center font-bold focus:outline-none focus:border-rose-500 transition-all"
             />
+            <span className="text-[10px] font-black uppercase tracking-widest text-white/40 block text-left px-2 pt-2">Your Avatar</span>
+            <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Choose your avatar">
+              {AVATARS.map((a) => (
+                <button key={a} type="button" aria-label={`Avatar ${a}`} aria-pressed={avatar === a}
+                  onClick={() => setAvatar(a)}
+                  className={`w-11 h-11 rounded-2xl text-xl border transition-all ${avatar === a ? 'bg-rose-500/20 border-rose-500' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}>{a}</button>
+              ))}
+            </div>
           </div>
           
           <button
@@ -132,6 +161,7 @@ export default function App() {
               localSettings={localSettings}
               playerId={session.id}
               playerName={displayName || session.name || `Player ${session.id.slice(0, 4)}`}
+              playerAvatar={avatar}
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled(!soundEnabled)}
               onExit={() => { 
@@ -153,8 +183,11 @@ export default function App() {
             exit={{ opacity: 0 }}
             className="h-full"
           >
+            {notice && <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[250] max-w-sm w-[calc(100%-2rem)] p-4 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-emerald-200 text-sm font-medium text-center">{notice}</div>}
             <JoinCreate
               playerName={displayName || session.name || `Player ${session.id.slice(0, 4)}`}
+              playerAvatar={avatar}
+              onAvatarChange={setAvatar}
               onJoin={(id, code, local, name) => { 
                 setDisplayName(name);
                 setCurrentRoomId(id); 

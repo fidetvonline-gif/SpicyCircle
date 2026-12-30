@@ -17,7 +17,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
         "2. Add Players: Enter names for everyone joining the circle.",
         "3. The Asker: On each turn, one player is the 'Asker'. They pick Truth or Dare.",
         "4. The Target: In 1-on-1, the Asker picks a specific target. In Group mode, everyone else answers!",
-        "5. Respond: The target(s) receive a private modal to type their truth or complete their dare.",
+        "5. Respond: The target (1-on-1) or everyone except the asker (Group) answers on their own screen. You can always skip.",
         "6. React: Once submitted, everyone sees the result and can leave emoji reactions."
       ]
     },
@@ -26,7 +26,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
       icon: <Users className="w-5 h-5 text-indigo-400" />,
       content: [
         "Local Party: Perfect for hanging out in person. Use the 'Playing As' switcher at the bottom to pass the phone between players.",
-        "Online Multiplayer: Share your room code with friends. They can join from their own devices and see everything in real-time.",
+        "Online Multiplayer: Share your room code with friends. They join from their own devices; the room syncs every couple of seconds. Refreshing restores your room, but the host pressing Exit closes it for good, and rooms close after 2 hours inactive.",
         "1-on-1: A focused battle between two people. Roles switch after every response.",
         "Group Mode: One person asks, and the entire circle responds. Great for parties!"
       ]
@@ -35,9 +35,9 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
       title: "FAQ",
       icon: <MessageSquare className="w-5 h-5 text-rose-400" />,
       content: [
-        "Is it free? Yes, SpicyCircle is completely free to play.",
+        "Is it free? The core game is free. Spicy Pass is an optional one-time unlock for Level 3 and the Spicy category on your device.",
         "Can I play with strangers? Currently, you need a room code to join, so it's best for friends or couples.",
-        "What are Intimacy Levels? Chill is safe for work/family. Medium adds some edge. Spicy is for bold, deep, and adult conversations (18+).",
+        "What are Intimacy Levels? Chill (1) is light, Medium (2) adds edge, and Extra Spicy (3, Spicy Pass) is bold adult conversation (18+). The Spicy category needs Medium or higher.",
         "Does it work offline? Local Party mode works without an internet connection if you've already loaded the app!"
       ]
     },
@@ -47,7 +47,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
       content: [
         "SpicyCircle is intended for players aged 18 and over.",
         "Play responsibly and respect everyone's boundaries. You can always 'Skip' a dare if it feels uncomfortable.",
-        "Your data is temporary. Room data is cleared periodically, and we don't store your private conversations permanently."
+        "Rooms close permanently when the host exits or after 2 hours inactive, and a closed room cannot be reopened. Only play with people you trust — answers and photos you submit are shown to everyone in the room."
       ]
     }
   ];
@@ -68,7 +68,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative w-full max-w-2xl bg-neutral-900 border border-white/10 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            className="relative w-full max-w-2xl bg-neutral-900 border border-white/10 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]" role="dialog" aria-modal="true" aria-label="Game guide"
           >
             {/* Header */}
             <div className="p-6 border-b border-white/10 flex items-center justify-between bg-white/5">
@@ -82,7 +82,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
                 </div>
               </div>
               <button
-                onClick={onClose}
+                onClick={onClose} aria-label="Close help"
                 className="p-2 bg-white/5 hover:bg-white/10 text-white/40 rounded-full transition-all"
               >
                 <X className="w-5 h-5" />

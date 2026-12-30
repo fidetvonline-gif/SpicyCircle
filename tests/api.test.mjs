@@ -274,3 +274,75 @@ test('refresh rejoin restores same host/player without closing or duplicating', 
   }), e);
   assert.equal(poll.status, 200);
 });
+
+test('unicode guest names survive token round-trip; avatar and presence merge', async () => {
+  const e = env();
+  const host = await guest(e, 'Fidélis 🌶️');
+  assert.equal((await verifyGuestToken('test-secret', host.token)).name, 'Fidélis 🌶️');
+  const created = await (await handleApi(req('/api/rooms', {
+    method: 'POST', token: host.token, body: { name: 'Fidélis 🌶️', avatar: '👑' },
+  }), e)).json();
+  assert.equal(created.state.players[0].avatar, '👑');
+  assert.equal(created.state.players[0].online, true);
+  // Stale presence shows away, not vanished; bogus avatar falls back.
+  e.DB.sqlite.prepare('UPDATE players SET last_seen = ? WHERE room_id = ?')
+    .run(new Date(Date.now() - 60_000).toISOString(), created.room.id);
+  const friend = await guest(e, 'Friend');
+  const joined = await (await handleApi(req('/api/rooms/join', {
+    method: 'POST', token: friend.token,
+    body: { code: created.room.code, name: 'Friend', avatar: 'not-an-avatar' },
+  }), e)).json();
+  assert.equal(joined.state.players.find(p => p.id === host.playerId).online, false);
+  assert.equal(joined.state.players.find(p => p.id === friend.playerId).avatar, '🔥');
+});
+
+test('1-on-1 room caps at two players; member refresh still allowed', async () => {
+  const e = env();
+  const host = await guest(e, 'Host');
+  const friend = await guest(e, 'Friend');
+  const third = await guest(e, 'Third');
+  const created = await (await handleApi(req('/api/rooms', {
+    method: 'POST', token: host.token, body: { mode: 'one-on-one', name: 'Host' },
+  }), e)).json();
+  assert.equal((await handleApi(req('/api/rooms/join', {
+    method: 'POST', token: friend.token, body: { code: created.room.code, name: 'Friend' },
+  }), e)).status, 200);
+  const full = await handleApi(req('/api/rooms/join', {
+    method: 'POST', token: third.token, body: { code: created.room.code, name: 'Third' },
+  }), e);
+  assert.equal(full.status, 409);
+  assert.match((await full.json()).error, /already has two players/);
+  assert.equal((await handleApi(req('/api/rooms/join', {
+    method: 'POST', token: friend.token, body: { code: created.room.code, name: 'Friend' },
+  }), e)).status, 200);
+});
+
+test('non-host cannot change room settings through state push', async () => {
+  const e = env();
+  const host = await guest(e, 'Host');
+  const friend = await guest(e, 'Friend');
+  const created = await (await handleApi(req('/api/rooms', {
+    method: 'POST', token: host.token,
+    body: { name: 'Host', intimacyLevel: 1, categories: ['funny'] },
+  }), e)).json();
+  const joined = await (await handleApi(req('/api/rooms/join', {
+    method: 'POST', token: friend.token, body: { code: created.room.code, name: 'Friend' },
+  }), e)).json();
+  const pushed = await handleApi(req(`/api/rooms/${created.room.id}/state`, {
+    method: 'PUT', token: friend.token,
+    body: { state: { ...joined.state, intimacyLevel: 3, categories: ['spicy'] }, version: joined.version },
+  }), e);
+  assert.equal(pushed.status, 200);
+  const polled = await (await handleApi(req(`/api/rooms/${created.room.id}/poll`, {
+    method: 'POST', token: host.token, body: { name: 'Host' },
+  }), e)).json();
+  assert.equal(polled.state.intimacyLevel, 1);
+  assert.deepEqual(polled.state.categories, ['funny']);
+  assert.equal(polled.room.intimacy_level, 1);
+});
+
+test('checkout and custom prompt require guest auth when configured', async () => {
+  const e = { DB: makeDb(), SESSION_SECRET: 'test-secret', STRIPE_SECRET_KEY: 'sk_test_x', GEMINI_API_KEY: 'x' };
+  assert.equal((await handleApi(req('/api/create-checkout-session', { method: 'POST', body: {} }), e)).status, 401);
+  assert.equal((await handleApi(req('/api/prompt', { method: 'POST', body: {} }), e)).status, 401);
+});
