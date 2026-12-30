@@ -186,23 +186,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   const handleExit = () => {
     if (!isLocal && !exitedRef.current) {
       exitedRef.current = true;
-      // Host exit closes the room permanently server-side.
+      // Only this deliberate Exit action leaves the room; host exit closes
+      // it permanently server-side. Refresh/reload deliberately does not
+      // call leaveRoom, so the persisted room/session can be restored.
       void leaveRoom(roomId);
     }
     onExit();
   };
-
-  useEffect(() => {
-    if (isLocal) return;
-    const onPageHide = () => {
-      if (!exitedRef.current) {
-        exitedRef.current = true;
-        void leaveRoom(roomId);
-      }
-    };
-    window.addEventListener('pagehide', onPageHide);
-    return () => window.removeEventListener('pagehide', onPageHide);
-  }, [isLocal, roomId]);
 
   const updateGameState = async (newState: GameState) => {
     setGameState(newState);

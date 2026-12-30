@@ -239,3 +239,38 @@ test('room inactive over 2 hours times out closed on join and poll', async () =>
   }), e);
   assert.equal(poll.status, 200);
 });
+
+test('refresh rejoin restores same host/player without closing or duplicating', async () => {
+  const e = env();
+  const host = await guest(e, 'Host');
+  const friend = await guest(e, 'Friend');
+  const room = await createRoom(e, host, friend);
+  const before = e.DB.sqlite.prepare(
+    'SELECT player_id, is_host, joined_at FROM players WHERE room_id = ? ORDER BY joined_at',
+  ).all(room.id);
+
+  // Simulate reload: persisted guest token + room code join again. No leave
+  // request is made on refresh, so the room remains open.
+  for (const [token, name] of [[host.token, 'Host'], [friend.token, 'Friend']]) {
+    const restoredRes = await handleApi(req('/api/rooms/join', {
+      method: 'POST', token, body: { code: room.code, name },
+    }), e);
+    assert.equal(restoredRes.status, 200);
+    const restored = await restoredRes.json();
+    assert.equal(restored.room.id, room.id);
+    assert.equal(restored.room.code, room.code);
+    assert.notEqual(restored.room.status, 'closed');
+    assert.equal(restored.state.players.length, 2);
+    assert.equal(restored.state.players.find((p) => p.id === host.playerId)?.isHost, true);
+  }
+
+  const after = e.DB.sqlite.prepare(
+    'SELECT player_id, is_host, joined_at FROM players WHERE room_id = ? ORDER BY joined_at',
+  ).all(room.id);
+  assert.deepEqual(after, before);
+
+  const poll = await handleApi(req(`/api/rooms/${room.id}/poll`, {
+    method: 'POST', token: host.token, body: { name: 'Host' },
+  }), e);
+  assert.equal(poll.status, 200);
+});

@@ -108,8 +108,8 @@ export function pushRoomState(roomId: string, state: GameState, version: number)
 }
 
 export function leaveRoom(roomId: string) {
-  // keepalive lets the exit request finish even as the page closes, so a
-  // host closing the tab still closes the room server-side.
+  // Called only by the deliberate Exit button, never on refresh/unload.
+  // keepalive lets that exit request finish while returning to the lobby.
   return request<{ ok: boolean; closed: boolean }>(`/api/rooms/${roomId}/leave`, {
     method: 'POST', body: '{}', keepalive: true,
   }).catch(() => undefined);
