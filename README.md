@@ -25,8 +25,11 @@ npm run build
 ## Deploy (Cloudflare Pages)
 
 1. Create D1 database `spicycircle`, put its ID in `wrangler.toml`.
-2. Apply `migrations/0001_init.sql`, then `migrations/0002_import_rooms.sql`
-   (81 rooms imported from the previous Supabase export).
+2. Apply `migrations/0001_init.sql`, `migrations/0002_import_rooms.sql`
+   (81 rooms imported from the previous Supabase export, all closed), then
+   `migrations/0003_close_rooms.sql`.
+   Rooms close permanently when the host exits or after 2 hours of
+   inactivity; a closed room can never be rejoined or reopened by code.
 3. Create Pages project `spicycircle` from this repo, branch `main`,
    build `npm run build`, output `dist`. Bind D1 as `DB`.
 4. Set secrets: `SESSION_SECRET` (required for online rooms),

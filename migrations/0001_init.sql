@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   status TEXT NOT NULL DEFAULT 'waiting',
   created_at TEXT NOT NULL,
   last_active TEXT,
-  last_heartbeat TEXT
+  last_heartbeat TEXT,
+  closed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code);
 CREATE TABLE IF NOT EXISTS players (

@@ -114,7 +114,7 @@ test('create, join, poll, push state with version conflict', async () => {
   assert.equal(polled.room.status, 'playing');
 });
 
-test('imported rooms migration loads 81 rooms and join works', async () => {
+test('imported rooms migration loads 81 closed rooms, join rejected', async () => {
   const e = env();
   await handleApi(req('/api/health'), e);
   // Trigger schema creation, then apply both migrations as deploy would.
@@ -122,16 +122,120 @@ test('imported rooms migration loads 81 rooms and join works', async () => {
   await handleApi(req('/api/rooms', { method: 'POST', token: host.token, body: { name: 'Host' } }), e);
   e.DB.sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   e.DB.sqlite.exec(readFileSync(new URL('../migrations/0002_import_rooms.sql', import.meta.url), 'utf8'));
+  e.DB.sqlite.exec(readFileSync(new URL('../migrations/0003_close_rooms.sql', import.meta.url), 'utf8'));
   const count = e.DB.sqlite.prepare('SELECT COUNT(*) AS n FROM rooms').get().n;
   assert.equal(count, 82); // 81 imported + 1 created above
   const imported = e.DB.sqlite.prepare(
     "SELECT code FROM rooms WHERE host_id NOT IN (SELECT player_id FROM players) LIMIT 1",
   ).get();
+  const closedCount = e.DB.sqlite.prepare(
+    "SELECT COUNT(*) AS n FROM rooms WHERE status = 'closed'",
+  ).get().n;
+  assert.equal(closedCount, 81);
   const joined = await handleApi(req('/api/rooms/join', {
     method: 'POST', token: host.token, body: { code: imported.code, name: 'Host' },
   }), e);
-  assert.equal(joined.status, 200);
-  const snap = await joined.json();
-  assert.equal(snap.state.players.length, 1);
-  assert.equal(snap.state.roomCode, imported.code);
+  assert.equal(joined.status, 410);
+  assert.match((await joined.json()).error, /closed and cannot be reopened/);
+});
+
+async function createRoom(e, host, friend) {
+  const created = await (await handleApi(req('/api/rooms', {
+    method: 'POST', token: host.token, body: { name: 'Host' },
+  }), e)).json();
+  if (friend) {
+    const joined = await handleApi(req('/api/rooms/join', {
+      method: 'POST', token: friend.token, body: { code: created.room.code, name: 'Friend' },
+    }), e);
+    assert.equal(joined.status, 200);
+  }
+  return created.room;
+}
+
+test('host exit closes room permanently; rejoin and poll rejected', async () => {
+  const e = env();
+  const host = await guest(e, 'Host');
+  const friend = await guest(e, 'Friend');
+  const room = await createRoom(e, host, friend);
+
+  const left = await handleApi(req(`/api/rooms/${room.id}/leave`, {
+    method: 'POST', token: host.token, body: {},
+  }), e);
+  assert.equal(left.status, 200);
+  assert.equal((await left.json()).closed, true);
+  const row = e.DB.sqlite.prepare('SELECT status, closed_at FROM rooms WHERE id = ?').get(room.id);
+  assert.equal(row.status, 'closed');
+  assert.ok(row.closed_at);
+
+  for (const token of [host.token, friend.token]) {
+    const rejoin = await handleApi(req('/api/rooms/join', {
+      method: 'POST', token, body: { code: room.code, name: 'Again' },
+    }), e);
+    assert.equal(rejoin.status, 410);
+    assert.match((await rejoin.json()).error, /closed and cannot be reopened/);
+  }
+  const poll = await handleApi(req(`/api/rooms/${room.id}/poll`, {
+    method: 'POST', token: friend.token, body: {},
+  }), e);
+  assert.equal(poll.status, 410);
+  const push = await handleApi(req(`/api/rooms/${room.id}/state`, {
+    method: 'PUT', token: friend.token, body: { state: { status: 'waiting' }, version: 1 },
+  }), e);
+  assert.equal(push.status, 410);
+  // Still closed after all attempts: no reopening path.
+  assert.equal(
+    e.DB.sqlite.prepare('SELECT status FROM rooms WHERE id = ?').get(room.id).status,
+    'closed',
+  );
+});
+
+test('non-host exit keeps room open; last player exit closes it', async () => {
+  const e = env();
+  const host = await guest(e, 'Host');
+  const friend = await guest(e, 'Friend');
+  const room = await createRoom(e, host, friend);
+
+  const left = await (await handleApi(req(`/api/rooms/${room.id}/leave`, {
+    method: 'POST', token: friend.token, body: {},
+  }), e)).json();
+  assert.equal(left.closed, false);
+  const poll = await handleApi(req(`/api/rooms/${room.id}/poll`, {
+    method: 'POST', token: host.token, body: {},
+  }), e);
+  assert.equal(poll.status, 200);
+
+  const solo = await createRoom(e, host);
+  const hostLeft = await (await handleApi(req(`/api/rooms/${solo.id}/leave`, {
+    method: 'POST', token: host.token, body: {},
+  }), e)).json();
+  assert.equal(hostLeft.closed, true);
+});
+
+test('room inactive over 2 hours times out closed on join and poll', async () => {
+  const e = env();
+  const host = await guest(e, 'Host');
+  const friend = await guest(e, 'Friend');
+  const room = await createRoom(e, host, friend);
+  const stale = new Date(Date.now() - 2 * 60 * 60 * 1000 - 60_000).toISOString();
+  e.DB.sqlite.prepare('UPDATE rooms SET last_active = ?, last_heartbeat = ? WHERE id = ?')
+    .run(stale, stale, room.id);
+
+  const join = await handleApi(req('/api/rooms/join', {
+    method: 'POST', token: friend.token, body: { code: room.code, name: 'Friend' },
+  }), e);
+  assert.equal(join.status, 410);
+  assert.match((await join.json()).error, /timed out after 2 hours/);
+  assert.equal(
+    e.DB.sqlite.prepare('SELECT status FROM rooms WHERE id = ?').get(room.id).status,
+    'closed',
+  );
+
+  // A room active within the window stays open.
+  const fresh = await createRoom(e, host);
+  const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  e.DB.sqlite.prepare('UPDATE rooms SET last_active = ? WHERE id = ?').run(recent, fresh.id);
+  const poll = await handleApi(req(`/api/rooms/${fresh.id}/poll`, {
+    method: 'POST', token: host.token, body: {},
+  }), e);
+  assert.equal(poll.status, 200);
 });

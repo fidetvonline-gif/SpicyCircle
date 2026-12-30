@@ -6,6 +6,9 @@ const CATEGORIES = ['flirty', 'spicy', 'embarrassing', 'deep', 'funny', 'romanti
 const MODES = ['group', 'one-on-one'];
 const MAX_STATE_BYTES = 1_500_000;
 const PRESENCE_WINDOW_MS = 20_000;
+// Rooms close permanently after 2 hours with no join/poll/state activity.
+export const ROOM_INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+const CLOSED_MESSAGE = 'This room is closed and cannot be reopened. Create a new room to play again.';
 
 const schemaReadyFor = new WeakMap();
 
@@ -20,7 +23,8 @@ export const SCHEMA_STATEMENTS = [
     status TEXT NOT NULL DEFAULT 'waiting',
     created_at TEXT NOT NULL,
     last_active TEXT,
-    last_heartbeat TEXT
+    last_heartbeat TEXT,
+    closed_at TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code)`,
   `CREATE TABLE IF NOT EXISTS players (
@@ -46,6 +50,8 @@ async function ensureSchema(db) {
   if (!schemaReadyFor.has(db)) {
     schemaReadyFor.set(db, (async () => {
       for (const sql of SCHEMA_STATEMENTS) await db.prepare(sql).run();
+      // Existing databases created before closed_at existed.
+      try { await db.prepare('ALTER TABLE rooms ADD COLUMN closed_at TEXT').run(); } catch { /* already present */ }
     })().catch((err) => { schemaReadyFor.delete(db); throw err; }));
   }
   return schemaReadyFor.get(db);
@@ -116,7 +122,7 @@ function roomOut(row) {
     id: row.id, code: row.code, mode: row.mode,
     intimacy_level: row.intimacy_level,
     categories: JSON.parse(row.categories || '[]'),
-    host_id: row.host_id, status: row.status, created_at: row.created_at,
+    host_id: row.host_id, status: row.status, created_at: row.created_at, closed_at: row.closed_at || null,
   };
 }
 
@@ -174,6 +180,31 @@ async function mergedState(db, room) {
   state.players = [...byId.values()]
     .sort((a, b) => String(a.joinedAt || '').localeCompare(String(b.joinedAt || '')));
   return { state, version, typing };
+}
+
+function activityMs(room) {
+  const raw = room.last_active || room.last_heartbeat || room.created_at;
+  const ms = Date.parse(String(raw || '').replace(' ', 'T'));
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+async function closeRoom(db, room, now) {
+  await db.prepare(
+    "UPDATE rooms SET status = 'closed', closed_at = COALESCE(closed_at, ?) WHERE id = ?",
+  ).bind(now, room.id).run();
+  room.status = 'closed';
+  room.closed_at = room.closed_at || now;
+}
+
+/** Returns an error Response when the room is closed or has timed out
+ *  (closing it permanently in the timeout case), otherwise null. */
+async function closedRoomError(db, room, now) {
+  if (room.status === 'closed') return fail(410, CLOSED_MESSAGE);
+  if (Date.now() - activityMs(room) > ROOM_INACTIVITY_TIMEOUT_MS) {
+    await closeRoom(db, room, now);
+    return fail(410, 'This room timed out after 2 hours of inactivity and is now closed. Create a new room to play again.');
+  }
+  return null;
 }
 
 async function memberRoom(db, roomId, playerId) {
@@ -327,6 +358,8 @@ export async function handleApi(request, env) {
       const code = String(body.code || '').trim().toUpperCase();
       const room = await db.prepare('SELECT * FROM rooms WHERE code = ?').bind(code).first();
       if (!room) return fail(404, 'Room not found. Check the code and try again.');
+      const closedError = await closedRoomError(db, room, now);
+      if (closedError) return closedError;
       const name = cleanName(body.name || user.name);
       const existing = await db.prepare(
         'SELECT joined_at FROM players WHERE room_id = ? AND player_id = ?',
@@ -346,6 +379,10 @@ export async function handleApi(request, env) {
       const [, roomId, action] = roomMatch;
       const { room, error } = await memberRoom(db, roomId, user.sub);
       if (error) return error;
+      if (action !== 'leave') {
+        const closedError = await closedRoomError(db, room, now);
+        if (closedError) return closedError;
+      }
 
       if (action === 'poll' && method === 'POST') {
         const typingUntil = body.typing ? new Date(Date.now() + 4000).toISOString() : null;
@@ -392,7 +429,15 @@ export async function handleApi(request, env) {
       if (action === 'leave' && method === 'POST') {
         await db.prepare('DELETE FROM players WHERE room_id = ? AND player_id = ?')
           .bind(roomId, user.sub).run();
-        return json({ ok: true });
+        // Host exiting closes the room for everyone, permanently. A room
+        // also closes when its last player leaves. Non-host exit while
+        // others remain only removes that player.
+        const remaining = await db.prepare(
+          'SELECT COUNT(*) AS n FROM players WHERE room_id = ?',
+        ).bind(roomId).first();
+        const closed = room.status === 'closed' || room.host_id === user.sub || !(remaining?.n > 0);
+        if (closed && room.status !== 'closed') await closeRoom(db, room, now);
+        return json({ ok: true, closed });
       }
     }
 

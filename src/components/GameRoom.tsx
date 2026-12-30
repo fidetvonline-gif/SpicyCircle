@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { joinOnlineRoom, pollRoom, pushRoomState } from '../lib/api';
+import { joinOnlineRoom, leaveRoom, pollRoom, pushRoomState } from '../lib/api';
 import { GameState, Player, GameMode, IntimacyLevel, Category } from '../types/game';
 import { generatePrompt } from '../lib/promptGenerator';
 import { sounds } from '../lib/sounds';
@@ -155,7 +155,15 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         pollTimer = setInterval(async () => {
           try {
             applySnapshot(await pollRoom(roomId, typingRef.current, playerName));
-          } catch { /* keep playing; next poll retries */ }
+          } catch (err: any) {
+            if (err?.status === 410) {
+              // Host exited or the room timed out: closed for good.
+              if (pollTimer) clearInterval(pollTimer);
+              setError(err?.message || 'This room is closed. Returning to lobby...');
+              setTimeout(() => onExit(), 3000);
+            }
+            /* other errors: keep playing; next poll retries */
+          }
         }, 2000);
       } catch (err: any) {
         if (ignore) return;
@@ -173,6 +181,28 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       if (pollTimer) clearInterval(pollTimer);
     };
   }, [roomId, roomCode, playerId, onExit, isLocal, localSettings, playerName]);
+
+  const exitedRef = useRef(false);
+  const handleExit = () => {
+    if (!isLocal && !exitedRef.current) {
+      exitedRef.current = true;
+      // Host exit closes the room permanently server-side.
+      void leaveRoom(roomId);
+    }
+    onExit();
+  };
+
+  useEffect(() => {
+    if (isLocal) return;
+    const onPageHide = () => {
+      if (!exitedRef.current) {
+        exitedRef.current = true;
+        void leaveRoom(roomId);
+      }
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [isLocal, roomId]);
 
   const updateGameState = async (newState: GameState) => {
     setGameState(newState);
@@ -695,7 +725,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
             </div>
           )}
           <button
-            onClick={onExit}
+            onClick={handleExit}
             className="p-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 rounded-full transition-all"
           >
             <LogOut className="w-5 h-5" />

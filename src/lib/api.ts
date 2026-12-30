@@ -108,8 +108,11 @@ export function pushRoomState(roomId: string, state: GameState, version: number)
 }
 
 export function leaveRoom(roomId: string) {
-  return request<{ ok: boolean }>(`/api/rooms/${roomId}/leave`, { method: 'POST', body: '{}' })
-    .catch(() => undefined);
+  // keepalive lets the exit request finish even as the page closes, so a
+  // host closing the tab still closes the room server-side.
+  return request<{ ok: boolean; closed: boolean }>(`/api/rooms/${roomId}/leave`, {
+    method: 'POST', body: '{}', keepalive: true,
+  }).catch(() => undefined);
 }
 
 export function requestCustomPrompt(input: {
