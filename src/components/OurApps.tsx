@@ -7,7 +7,6 @@ const APPS = [
   { name: 'UKADA', href: 'https://ukada.fidetv.online' },
   { name: 'SpicyCircle', href: 'https://spicycircle.fidetv.online', current: true },
   { name: 'WhatsApp Manager', href: 'https://whatsapp.fidetv.online' },
-  { name: 'Style Hub', href: 'https://fashionstore.fidetv.online' },
   { name: 'Portfolio', href: 'https://fidelissibe.fidetv.online' },
 ] as const;
 
