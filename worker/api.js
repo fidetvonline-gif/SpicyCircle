@@ -1,0 +1,404 @@
+// SpicyCircle Cloudflare Pages Functions API (D1 + polling).
+// Replaces Supabase anonymous auth + realtime broadcast/presence.
+// Guest identity is a signed token; rooms/players/game state live in D1.
+
+const CATEGORIES = ['flirty', 'spicy', 'embarrassing', 'deep', 'funny', 'romantic'];
+const MODES = ['group', 'one-on-one'];
+const MAX_STATE_BYTES = 1_500_000;
+const PRESENCE_WINDOW_MS = 20_000;
+
+const schemaReadyFor = new WeakMap();
+
+export const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS rooms (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    mode TEXT NOT NULL DEFAULT 'group',
+    intimacy_level INTEGER NOT NULL DEFAULT 1,
+    categories TEXT NOT NULL DEFAULT '[]',
+    host_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    created_at TEXT NOT NULL,
+    last_active TEXT,
+    last_heartbeat TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code)`,
+  `CREATE TABLE IF NOT EXISTS players (
+    room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    player_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    is_host INTEGER NOT NULL DEFAULT 0,
+    joined_at TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    typing_until TEXT,
+    PRIMARY KEY (room_id, player_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS game_state (
+    room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+    state TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT
+  )`,
+];
+
+async function ensureSchema(db) {
+  if (!schemaReadyFor.has(db)) {
+    schemaReadyFor.set(db, (async () => {
+      for (const sql of SCHEMA_STATEMENTS) await db.prepare(sql).run();
+    })().catch((err) => { schemaReadyFor.delete(db); throw err; }));
+  }
+  return schemaReadyFor.get(db);
+}
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
+function fail(status, message) {
+  return json({ error: message }, status);
+}
+
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64urlDecode = (s) => {
+  const pad = s.replace(/-/g, '+').replace(/_/g, '/');
+  return atob(pad + '='.repeat((4 - (pad.length % 4)) % 4));
+};
+
+async function hmac(secret, data) {
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  );
+  return b64url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data)));
+}
+
+export async function signGuestToken(secret, playerId, name) {
+  const payload = b64url(new TextEncoder().encode(JSON.stringify({
+    sub: playerId, name, exp: Date.now() + 1000 * 60 * 60 * 24 * 365,
+  })));
+  return `${payload}.${await hmac(secret, payload)}`;
+}
+
+export async function verifyGuestToken(secret, token) {
+  if (!secret || !token || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  if ((await hmac(secret, payload)) !== sig) return null;
+  try {
+    const data = JSON.parse(b64urlDecode(payload));
+    if (!data.sub || data.exp < Date.now()) return null;
+    return data;
+  } catch { return null; }
+}
+
+async function auth(request, env) {
+  const header = request.headers.get('authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  return verifyGuestToken(env.SESSION_SECRET, token);
+}
+
+function cleanName(name) {
+  const n = String(name || '').trim().slice(0, 40);
+  return n || 'Player';
+}
+
+function cleanCategories(cats) {
+  const list = Array.isArray(cats) ? cats.filter((c) => CATEGORIES.includes(c)) : [];
+  return list.length ? [...new Set(list)] : ['funny', 'embarrassing'];
+}
+
+function roomOut(row) {
+  return {
+    id: row.id, code: row.code, mode: row.mode,
+    intimacy_level: row.intimacy_level,
+    categories: JSON.parse(row.categories || '[]'),
+    host_id: row.host_id, status: row.status, created_at: row.created_at,
+  };
+}
+
+function initialState(room, player) {
+  return {
+    roomId: room.id, roomCode: room.code, isLocal: false,
+    mode: room.mode, intimacyLevel: room.intimacy_level,
+    categories: JSON.parse(room.categories || '[]'),
+    players: [player], status: room.status || 'waiting',
+    currentPlayerId: null, targetPlayerId: null, currentPrompt: null,
+    responses: {}, reactions: {}, turnIndex: 0, history: [],
+  };
+}
+
+async function upsertPlayer(db, roomId, player, now) {
+  await db.prepare(
+    `INSERT INTO players (room_id, player_id, name, is_host, joined_at, last_seen)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(room_id, player_id) DO UPDATE SET
+       name = excluded.name, is_host = excluded.is_host, last_seen = excluded.last_seen`,
+  ).bind(roomId, player.id, player.name, player.isHost ? 1 : 0, player.joinedAt, now).run();
+}
+
+async function loadRoomState(db, room) {
+  const row = await db.prepare('SELECT state, version FROM game_state WHERE room_id = ?')
+    .bind(room.id).first();
+  if (row) return { state: JSON.parse(row.state), version: row.version };
+  const state = initialState(room, {
+    id: room.host_id, name: 'Host', isHost: true, joinedAt: room.created_at,
+  });
+  state.players = [];
+  await db.prepare(
+    'INSERT OR IGNORE INTO game_state (room_id, state, version, updated_at) VALUES (?, ?, 1, ?)',
+  ).bind(room.id, JSON.stringify(state), new Date().toISOString()).run();
+  const again = await db.prepare('SELECT state, version FROM game_state WHERE room_id = ?')
+    .bind(room.id).first();
+  return { state: JSON.parse(again.state), version: again.version };
+}
+
+async function mergedState(db, room) {
+  const { state, version } = await loadRoomState(db, room);
+  const cutoff = new Date(Date.now() - PRESENCE_WINDOW_MS).toISOString();
+  const { results } = await db.prepare(
+    'SELECT * FROM players WHERE room_id = ? AND last_seen >= ? ORDER BY joined_at',
+  ).bind(room.id, cutoff).all();
+  const byId = new Map((state.players || []).map((p) => [p.id, p]));
+  const typing = {};
+  for (const p of results || []) {
+    byId.set(p.player_id, {
+      id: p.player_id, name: p.name, displayName: p.name,
+      isHost: !!p.is_host, joinedAt: p.joined_at,
+    });
+    if (p.typing_until && p.typing_until > new Date().toISOString()) typing[p.player_id] = true;
+  }
+  state.players = [...byId.values()]
+    .sort((a, b) => String(a.joinedAt || '').localeCompare(String(b.joinedAt || '')));
+  return { state, version, typing };
+}
+
+async function memberRoom(db, roomId, playerId) {
+  const room = await db.prepare('SELECT * FROM rooms WHERE id = ?').bind(roomId).first();
+  if (!room) return { error: fail(404, 'Room not found.') };
+  const member = await db.prepare(
+    'SELECT player_id FROM players WHERE room_id = ? AND player_id = ?',
+  ).bind(roomId, playerId).first();
+  if (!member && room.host_id !== playerId) return { error: fail(403, 'Join the room first.') };
+  return { room };
+}
+
+export async function handleApi(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/$/, '') || '/';
+  const method = request.method;
+  const db = env.DB;
+
+  if (path === '/api/health') {
+    return json({ ok: true, service: 'spicycircle-api', database: !!db });
+  }
+  if (!db) return fail(503, 'Online rooms are not available right now. Local Party still works.');
+
+  let body = {};
+  if (method === 'POST' || method === 'PUT') {
+    try { body = await request.json(); } catch { body = {}; }
+  }
+
+  try {
+    await ensureSchema(db);
+
+    if (path === '/api/guest' && method === 'POST') {
+      if (!env.SESSION_SECRET) return fail(503, 'Online rooms are not available right now. Local Party still works.');
+      const name = cleanName(body.name);
+      const playerId = crypto.randomUUID();
+      const token = await signGuestToken(env.SESSION_SECRET, playerId, name);
+      return json({ playerId, name, token });
+    }
+
+    if (path === '/api/create-checkout-session' && method === 'POST') {
+      if (!env.STRIPE_SECRET_KEY) {
+        return fail(503, 'Spicy Pass checkout is not available right now.');
+      }
+      const origin = request.headers.get('origin') || env.APP_URL || url.origin;
+      const form = new URLSearchParams({
+        'payment_method_types[0]': 'card',
+        'line_items[0][price_data][currency]': 'usd',
+        'line_items[0][price_data][product_data][name]': 'Spicy Pass - Lifetime Access',
+        'line_items[0][price_data][product_data][description]':
+          'Unlock all premium features, extra spicy levels, and AI custom prompts.',
+        'line_items[0][price_data][unit_amount]': '100',
+        'line_items[0][quantity]': '1',
+        mode: 'payment',
+        success_url: `${origin}/?payment=success`,
+        cancel_url: `${origin}/?payment=cancel`,
+      });
+      const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) return fail(502, 'Could not start checkout. Please try again.');
+      return json({ url: data.url });
+    }
+
+    if (path === '/api/prompt' && method === 'POST') {
+      if (!env.GEMINI_API_KEY) return fail(501, 'Custom prompts are not available right now.');
+      const mode = MODES.includes(body.mode) ? body.mode : 'group';
+      const level = [1, 2, 3].includes(body.intimacyLevel) ? body.intimacyLevel : 1;
+      const categories = cleanCategories(body.categories);
+      const type = body.type === 'dare' ? 'dare' : 'truth';
+      const exclude = Array.isArray(body.excludeTexts) ? body.excludeTexts.slice(-10) : [];
+      const model = env.GEMINI_MODEL || 'gemini-3-flash-preview';
+      const promptText = [
+        `Generate a single ${type} for a game called "SpicyCircle".`,
+        `Mode: ${mode}`, `Intimacy Level: ${level} (1: Chill, 2: Medium, 3: Spicy)`,
+        `Categories: ${categories.join(', ')}`,
+        'Avoid these specific questions (DO NOT REPEAT THEM):', ...exclude,
+        'Guidelines:',
+        '- For Group Mode: Funny chaos, embarrassing, social pressure, mildly risky.',
+        '- For 1-on-1 Mode: Flirty, deep, emotional, provocative.',
+        '- Intimacy Level 3 (Spicy) should be BOLD, HOT, and DARING.',
+        '- Keep it engaging, fun, and creative. Do not repeat common tropes.',
+        'Reply with JSON only: {"text":"...","category":"funny|flirty|spicy|embarrassing|deep|romantic"}',
+      ].join('\n');
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: { responseMimeType: 'application/json' },
+          }),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('');
+      if (!res.ok || !text) return fail(502, 'Custom prompt unavailable.');
+      const result = JSON.parse(text);
+      if (!result.text) return fail(502, 'Custom prompt unavailable.');
+      return json({
+        id: crypto.randomUUID(), text: String(result.text).slice(0, 500), type,
+        category: CATEGORIES.includes(result.category) ? result.category : categories[0],
+        minIntimacy: level, mode: [mode],
+      });
+    }
+
+    const user = await auth(request, env);
+    if (!user) return fail(401, 'Please enter the circle again.');
+    const now = new Date().toISOString();
+
+    if (path === '/api/rooms' && method === 'POST') {
+      const mode = MODES.includes(body.mode) ? body.mode : 'group';
+      const level = [1, 2, 3].includes(body.intimacyLevel) ? body.intimacyLevel : 1;
+      const categories = cleanCategories(body.categories);
+      const name = cleanName(body.name || user.name);
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const code = Array.from(crypto.getRandomValues(new Uint8Array(6)))
+          .map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+        const room = {
+          id: crypto.randomUUID(), code, mode, intimacy_level: level,
+          categories: JSON.stringify(categories), host_id: user.sub,
+          status: 'waiting', created_at: now,
+        };
+        try {
+          await db.prepare(
+            `INSERT INTO rooms (id, code, mode, intimacy_level, categories, host_id, status, created_at, last_active, last_heartbeat)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(room.id, code, mode, level, room.categories, user.sub, 'waiting', now, now, now).run();
+        } catch (err) {
+          if (String(err?.message || err).includes('UNIQUE')) continue;
+          throw err;
+        }
+        const player = { id: user.sub, name, displayName: name, isHost: true, joinedAt: now };
+        await upsertPlayer(db, room.id, player, now);
+        const state = initialState(room, player);
+        await db.prepare(
+          'INSERT INTO game_state (room_id, state, version, updated_at, updated_by) VALUES (?, ?, 1, ?, ?)',
+        ).bind(room.id, JSON.stringify(state), now, user.sub).run();
+        return json({ room: roomOut(room), state, version: 1, typing: {} }, 201);
+      }
+      return fail(500, 'Could not create a room. Please try again.');
+    }
+
+    if (path === '/api/rooms/join' && method === 'POST') {
+      const code = String(body.code || '').trim().toUpperCase();
+      const room = await db.prepare('SELECT * FROM rooms WHERE code = ?').bind(code).first();
+      if (!room) return fail(404, 'Room not found. Check the code and try again.');
+      const name = cleanName(body.name || user.name);
+      const existing = await db.prepare(
+        'SELECT joined_at FROM players WHERE room_id = ? AND player_id = ?',
+      ).bind(room.id, user.sub).first();
+      await upsertPlayer(db, room.id, {
+        id: user.sub, name, isHost: room.host_id === user.sub,
+        joinedAt: existing?.joined_at || now,
+      }, now);
+      await db.prepare('UPDATE rooms SET last_active = ?, last_heartbeat = ? WHERE id = ?')
+        .bind(now, now, room.id).run();
+      const merged = await mergedState(db, room);
+      return json({ room: roomOut(room), ...merged });
+    }
+
+    const roomMatch = path.match(/^\/api\/rooms\/([^/]+)\/(poll|state|leave)$/);
+    if (roomMatch) {
+      const [, roomId, action] = roomMatch;
+      const { room, error } = await memberRoom(db, roomId, user.sub);
+      if (error) return error;
+
+      if (action === 'poll' && method === 'POST') {
+        const typingUntil = body.typing ? new Date(Date.now() + 4000).toISOString() : null;
+        await db.prepare(
+          `UPDATE players SET last_seen = ?, typing_until = ?,
+             name = COALESCE(?, name) WHERE room_id = ? AND player_id = ?`,
+        ).bind(now, typingUntil, body.name ? cleanName(body.name) : null, roomId, user.sub).run();
+        await db.prepare('UPDATE rooms SET last_active = ?, last_heartbeat = ? WHERE id = ?')
+          .bind(now, now, roomId).run();
+        const merged = await mergedState(db, room);
+        return json({ room: roomOut(room), ...merged });
+      }
+
+      if (action === 'state' && method === 'PUT') {
+        const state = body.state;
+        if (!state || typeof state !== 'object') return fail(400, 'Missing game state.');
+        const serialized = JSON.stringify({ ...state, roomId, roomCode: room.code, isLocal: false });
+        if (serialized.length > MAX_STATE_BYTES) return fail(413, 'That response is too large to share.');
+        const current = await db.prepare('SELECT version FROM game_state WHERE room_id = ?')
+          .bind(roomId).first();
+        const currentVersion = current?.version || 0;
+        if (typeof body.version === 'number' && body.version < currentVersion) {
+          const merged = await mergedState(db, room);
+          return json({ error: 'Room already updated.', ...merged }, 409);
+        }
+        const nextVersion = currentVersion + 1;
+        await db.prepare(
+          `INSERT INTO game_state (room_id, state, version, updated_at, updated_by)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(room_id) DO UPDATE SET state = excluded.state,
+             version = excluded.version, updated_at = excluded.updated_at,
+             updated_by = excluded.updated_by`,
+        ).bind(roomId, serialized, nextVersion, now, user.sub).run();
+        // Keep the room row in step with host settings shown in the game.
+        const level = [1, 2, 3].includes(state.intimacyLevel) ? state.intimacyLevel : room.intimacy_level;
+        const categories = cleanCategories(state.categories);
+        const status = ['waiting', 'playing', 'finished'].includes(state.status) ? state.status : room.status;
+        await db.prepare(
+          'UPDATE rooms SET intimacy_level = ?, categories = ?, status = ?, last_active = ? WHERE id = ?',
+        ).bind(level, JSON.stringify(categories), status, now, roomId).run();
+        return json({ version: nextVersion });
+      }
+
+      if (action === 'leave' && method === 'POST') {
+        await db.prepare('DELETE FROM players WHERE room_id = ? AND player_id = ?')
+          .bind(roomId, user.sub).run();
+        return json({ ok: true });
+      }
+    }
+
+    return fail(404, 'Not found.');
+  } catch (err) {
+    console.error('spicycircle api error', err?.message || err);
+    return fail(500, 'Something went wrong. Please try again.');
+  }
+}

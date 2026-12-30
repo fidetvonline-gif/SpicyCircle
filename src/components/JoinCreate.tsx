@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { createOnlineRoom, enterAsGuest, joinOnlineRoom } from '../lib/api';
 import { GameMode, IntimacyLevel, Category } from '../types/game';
 import { Users, User, Flame, Heart, Sparkles, Plus, ArrowRight, Shield, HelpCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -34,45 +34,25 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
     setError(null);
     try {
       if (isLocal) {
-        // Local mode: just generate a random ID and skip Supabase
+        // Local mode: just generate a random ID, no server needed
         const localId = 'local-' + Math.random().toString(36).substring(2, 9);
         onCreate(localId, 'LOCAL', true, localPlayerName.trim() || playerName, { mode, intimacyLevel: intimacy, categories });
         return;
       }
 
-      if (!isSupabaseConfigured) {
-        throw new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your Secrets, or use "Local Party" mode.');
+      const name = localPlayerName.trim() || playerName;
+      const { online } = await enterAsGuest(name);
+      if (!online) {
+        throw new Error("Online rooms are unavailable right now. Try 'Local Party' mode instead!");
       }
-
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        // If Supabase is not configured or user is not logged in, fallback to local or show error
-        throw new Error('Supabase not configured or not authenticated. Try Local Party mode!');
-      }
-
-      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
-      
-      const { data, error: createError } = await supabase
-        .from('rooms')
-        .insert({
-          code,
-          mode,
-          intimacy_level: intimacy,
-          categories,
-          host_id: user.id,
-          status: 'waiting'
-        })
-        .select()
-        .single();
-
-      if (createError) throw createError;
-      onCreate(data.id, data.code, false, localPlayerName.trim() || playerName);
+      const { room } = await createOnlineRoom({ mode, intimacyLevel: intimacy, categories, name });
+      onCreate(room.id, room.code, false, name);
     } catch (err: any) {
       const msg = err.message || String(err);
       setError(msg);
       // If it fails, maybe suggest local mode
-      if (msg.includes('Supabase') || msg.includes('fetch')) {
-        setError("Supabase connection failed. Try 'Local Party' mode instead!");
+      if (msg.includes('fetch') || msg.includes('unavailable')) {
+        setError("Online connection failed. Try 'Local Party' mode instead!");
       }
     } finally {
       setLoading(false);
@@ -84,26 +64,17 @@ export default function JoinCreate({ playerName, onJoin, onCreate }: JoinCreateP
     setLoading(true);
     setError(null);
     try {
-      if (!isSupabaseConfigured) {
-        throw new Error('Supabase is not configured. Please add SUPABASE_URL and SUPABASE_ANON_KEY to your Secrets, or use "Local Party" mode.');
+      const name = localPlayerName.trim() || playerName;
+      const { online } = await enterAsGuest(name);
+      if (!online) {
+        throw new Error("Online rooms are unavailable right now. Try 'Local Party' mode instead!");
       }
-      const { data, error: joinError } = await supabase
-        .from('rooms')
-        .select('id, code')
-        .eq('code', roomCode.toUpperCase())
-        .single();
-
-      if (joinError) {
-        if (joinError.code === 'PGRST116') {
-          throw new Error('Room not found. Check the code and try again.');
-        }
-        throw joinError;
-      }
-      onJoin(data.id, data.code, false, localPlayerName.trim() || playerName);
+      const { room } = await joinOnlineRoom(roomCode.toUpperCase(), name);
+      onJoin(room.id, room.code, false, name);
     } catch (err: any) {
       console.error('Join error:', err);
       const msg = err.message || String(err);
-      if (msg.includes('fetch') || msg.includes('Supabase')) {
+      if (msg.includes('fetch') || msg.includes('unavailable')) {
         setError("Connection failed. Check your internet or try 'Local Party' mode!");
       } else {
         setError(msg);

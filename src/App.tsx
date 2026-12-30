@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, isSupabaseConfigured } from './lib/supabase';
-import { startSupabaseKeepAlive } from './services/supabaseKeepAlive';
+import { enterAsGuest, loadGuest, type Guest } from './lib/api';
 import JoinCreate from './components/JoinCreate';
 import GameRoom from './components/GameRoom';
 import InstallPrompt from './components/InstallPrompt';
@@ -9,7 +8,7 @@ import { Flame, LogIn } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 export default function App() {
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<Guest | null>(() => loadGuest());
   const [displayName, setDisplayName] = useState(() => localStorage.getItem('spicy_displayName') || '');
   const [currentRoomId, setCurrentRoomId] = useState<string | null>(() => localStorage.getItem('spicy_roomId'));
   const [currentRoomCode, setCurrentRoomCode] = useState<string | null>(() => localStorage.getItem('spicy_roomCode'));
@@ -23,32 +22,7 @@ export default function App() {
   const [connectionError, setConnectionError] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setLoading(false);
-      return;
-    }
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setLoading(false);
-    }).catch(err => {
-      console.error('Supabase session error:', err);
-      setConnectionError(true);
-      setLoading(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-    });
-
-    const stopKeepAlive = startSupabaseKeepAlive();
-
-    return () => {
-      subscription.unsubscribe();
-      if (stopKeepAlive) stopKeepAlive();
-    };
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -64,29 +38,10 @@ export default function App() {
   }, [displayName, currentRoomId, currentRoomCode, isLocal, localSettings, soundEnabled]);
 
   const handleLogin = async () => {
-    const name = displayName.trim() || `Player ${Math.random().toString(36).substr(2, 4)}`;
-    
-    if (!isSupabaseConfigured) {
-      // Automatic fallback for preview
-      setSession({ user: { id: 'guest-' + Math.random().toString(36).substr(2, 9), user_metadata: { full_name: name } } });
-      return;
-    }
-
-    // For MVP, we'll use anonymous login.
-    try {
-      const { data, error } = await supabase.auth.signInAnonymously({
-        options: {
-          data: {
-            full_name: name
-          }
-        }
-      });
-      if (error) throw error;
-    } catch (error) {
-      console.error('Login error:', error);
-      // Fallback: simulate session for preview if Supabase is not configured
-      setSession({ user: { id: 'guest-' + Math.random().toString(36).substr(2, 9), user_metadata: { full_name: name } } });
-    }
+    const name = displayName.trim() || `Player ${Math.random().toString(36).slice(2, 6)}`;
+    const { guest, online } = await enterAsGuest(name);
+    setConnectionError(!online);
+    setSession(guest);
   };
 
   if (loading) {
@@ -120,7 +75,7 @@ export default function App() {
           <h1 className="text-6xl font-black tracking-tighter mb-4">SpicyCircle</h1>
           {connectionError && (
             <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-500 text-sm font-medium">
-              Supabase connection failed. Online features may be unavailable.
+              Online rooms are unavailable right now. Local Party still works.
             </div>
           )}
           <p className="text-white/40 text-lg mb-8 leading-relaxed">
@@ -175,8 +130,8 @@ export default function App() {
               roomCode={currentRoomCode || ''}
               isLocal={isLocal}
               localSettings={localSettings}
-              playerId={session.user.id}
-              playerName={displayName || session.user.user_metadata?.full_name || `Player ${session.user.id.slice(0, 4)}`}
+              playerId={session.id}
+              playerName={displayName || session.name || `Player ${session.id.slice(0, 4)}`}
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled(!soundEnabled)}
               onExit={() => { 
@@ -199,7 +154,7 @@ export default function App() {
             className="h-full"
           >
             <JoinCreate
-              playerName={displayName || session.user.user_metadata?.full_name || `Player ${session.user.id.slice(0, 4)}`}
+              playerName={displayName || session.name || `Player ${session.id.slice(0, 4)}`}
               onJoin={(id, code, local, name) => { 
                 setDisplayName(name);
                 setCurrentRoomId(id); 

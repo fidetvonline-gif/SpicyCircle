@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { joinOnlineRoom, pollRoom, pushRoomState } from '../lib/api';
 import { GameState, Player, GameMode, IntimacyLevel, Category } from '../types/game';
-import { generatePrompt } from '../lib/gemini';
+import { generatePrompt } from '../lib/promptGenerator';
 import { sounds } from '../lib/sounds';
 import { Users, User, Flame, Heart, Sparkles, LogOut, Copy, Check, Play, RotateCcw, Camera, X, Settings, Volume2, VolumeX, HelpCircle, History, PenTool, ChevronRight, ChevronLeft, ArrowRight } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -53,29 +53,15 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   });
   const [showSpicyPass, setShowSpicyPass] = useState(false);
   const gameStateRef = useRef<GameState | null>(null);
-  const channelRef = useRef<any>(null);
+  const versionRef = useRef(0);
+  const typingRef = useRef(false);
+  const playSoundRef = useRef<(sound: keyof typeof sounds) => void>(() => {});
 
   useEffect(() => {
-    if (responseInput.length > 0 && !isTyping) {
-      setIsTyping(true);
-      if (!isLocal && channelRef.current) {
-        channelRef.current.send({
-          type: 'broadcast',
-          event: 'typing_status',
-          payload: { playerId, isTyping: true }
-        });
-      }
-    } else if (responseInput.length === 0 && isTyping) {
-      setIsTyping(false);
-      if (!isLocal && channelRef.current) {
-        channelRef.current.send({
-          type: 'broadcast',
-          event: 'typing_status',
-          payload: { playerId, isTyping: false }
-        });
-      }
-    }
-  }, [responseInput, isTyping, isLocal, playerId]);
+    const typing = responseInput.length > 0;
+    typingRef.current = typing;
+    setIsTyping(typing);
+  }, [responseInput]);
 
   const [remoteTyping, setRemoteTyping] = useState<{ [id: string]: boolean }>({});
 
@@ -140,142 +126,43 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       return;
     }
 
-    const initRoom = async () => {
-      if (!isSupabaseConfigured) {
-        setError("Supabase is not configured. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your env.");
-        return;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    const applySnapshot = (snap: { state: GameState; version: number; typing: Record<string, boolean> }) => {
+      if (ignore) return;
+      if (snap.version > versionRef.current) {
+        const oldResponses = gameStateRef.current?.responses || {};
+        const newResponses = snap.state.responses || {};
+        if (gameStateRef.current && (snap.state.currentPrompt?.id !== gameStateRef.current?.currentPrompt?.id
+          || Object.keys(newResponses).length > Object.keys(oldResponses).length)) {
+          playSoundRef.current('notification');
+        }
+        versionRef.current = snap.version;
+        setGameState(snap.state);
       }
+      setRemoteTyping(snap.typing || {});
+    };
+
+    const initRoom = async () => {
       try {
-        const { data: room, error } = await supabase
-          .from('rooms')
-          .select('*')
-          .eq('id', roomId)
-          .single();
-
+        const snap = roomCode && roomCode !== 'LOCAL'
+          ? await joinOnlineRoom(roomCode, playerName)
+          : await pollRoom(roomId, false, playerName);
         if (ignore) return;
-
-        if (error || !room) {
-          console.error('Error fetching room:', error);
-          onExit();
-          return;
-        }
-
-        const channelName = `room:${roomId}`;
-        
-        // Clean up any existing channel with this name to avoid "already subscribed" errors
-        const existingChannels = supabase.getChannels();
-        const staleChannel = existingChannels.find(c => c.topic === `realtime:${channelName}`);
-        if (staleChannel) {
-          await supabase.removeChannel(staleChannel);
-        }
-
-        if (ignore) return;
-
-        const channel = supabase.channel(channelName, {
-          config: {
-            presence: {
-              key: playerId,
-            },
-          },
-        });
-
-        channelRef.current = channel;
-
-        channel
-          .on('presence', { event: 'sync' }, () => {
-            if (ignore) return;
-            const state = channel.presenceState();
-            const players: Player[] = Object.values(state)
-              .flat()
-              .map((p: any) => p.player)
-              .sort((a, b) => (a.joinedAt || '').localeCompare(b.joinedAt || ''));
-            setGameState(prev => prev ? { ...prev, players } : null);
-          })
-          .on('broadcast', { event: 'game_update' }, ({ payload }: { payload: GameState }) => {
-            if (ignore) return;
-            // Play notification sound if it's a new response or prompt
-            const oldResponses = gameStateRef.current?.responses || {};
-            const newResponses = payload.responses || {};
-            const hasNewResponse = Object.keys(newResponses).length > Object.keys(oldResponses).length;
-            
-            if (payload.currentPrompt?.id !== gameStateRef.current?.currentPrompt?.id || hasNewResponse) {
-              playSound('notification');
-            }
-            setGameState(payload);
-          })
-          .on('broadcast', { event: 'typing_status' }, ({ payload }: { payload: { playerId: string, isTyping: boolean } }) => {
-            if (ignore) return;
-            setRemoteTyping(prev => ({ ...prev, [payload.playerId]: payload.isTyping }));
-          })
-          .on('broadcast', { event: 'reaction' }, ({ payload }: { payload: { playerId: string, emoji: string } }) => {
-            if (ignore) return;
-            setGameState(prev => {
-              if (!prev) return null;
-              return {
-                ...prev,
-                reactions: { ...(prev.reactions || {}), [payload.playerId]: payload.emoji }
-              };
-            });
-          })
-          .subscribe(async (status: string) => {
-            if (ignore) return;
-            if (status === 'SUBSCRIBED') {
-              const player: Player = {
-                id: playerId,
-                name: playerName,
-                displayName: playerName,
-                isHost: room.host_id === playerId,
-                joinedAt: new Date().toISOString(),
-              };
-              await channel.track({ player });
-              
-              const savedStateStr = localStorage.getItem(`spicy_gameState_${roomId}`);
-              const savedState = savedStateStr ? JSON.parse(savedStateStr) : null;
-
-              if (ignore) return;
-              
-              const initialGameState: GameState = savedState || {
-                roomId,
-                roomCode,
-                isLocal: false,
-                mode: room.mode,
-                intimacyLevel: room.intimacy_level,
-                categories: room.categories,
-                players: [player],
-                status: room.status,
-                currentPlayerId: null,
-                targetPlayerId: null,
-                currentPrompt: null,
-                currentResponse: null,
-                turnIndex: 0,
-              };
-
-              setGameState(initialGameState);
-              setLoading(false);
-
-              // If host, broadcast the initial state to ensure everyone is synced
-              if (player.isHost) {
-                setTimeout(() => {
-                  channel.send({
-                    type: 'broadcast',
-                    event: 'game_update',
-                    payload: initialGameState,
-                  });
-                }, 1000);
-              }
-            }
-          });
+        versionRef.current = 0;
+        applySnapshot(snap);
+        setLoading(false);
+        pollTimer = setInterval(async () => {
+          try {
+            applySnapshot(await pollRoom(roomId, typingRef.current, playerName));
+          } catch { /* keep playing; next poll retries */ }
+        }, 2000);
       } catch (err: any) {
         if (ignore) return;
         console.error('Room initialization error:', err);
-        const msg = err.message || String(err);
-        const isFetchError = msg.includes('fetch') || msg.includes('Supabase');
-        if (isFetchError) {
-          setError("Connection to Supabase failed. Returning to lobby in 3 seconds...");
-          setTimeout(() => onExit(), 3000);
-        } else {
-          onExit();
-        }
+        setError(err?.message || 'Could not join this room. Returning to lobby...');
+        setLoading(false);
+        setTimeout(() => onExit(), 3000);
       }
     };
 
@@ -283,24 +170,22 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
     return () => {
       ignore = true;
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
-      }
+      if (pollTimer) clearInterval(pollTimer);
     };
   }, [roomId, roomCode, playerId, onExit, isLocal, localSettings, playerName]);
 
   const updateGameState = async (newState: GameState) => {
     setGameState(newState);
-    if (!isLocal && channelRef.current) {
-      try {
-        await channelRef.current.send({
-          type: 'broadcast',
-          event: 'game_update',
-          payload: newState,
-        });
-      } catch (err) {
-        console.error('Broadcast error:', err);
+    if (isLocal) return;
+    try {
+      const { version } = await pushRoomState(roomId, newState, versionRef.current);
+      versionRef.current = version;
+    } catch (err: any) {
+      if (err?.status === 409 && err.data?.state) {
+        versionRef.current = err.data.version;
+        setGameState(err.data.state);
+      } else {
+        console.error('Room sync error:', err);
       }
     }
   };
@@ -310,6 +195,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       sounds[sound]();
     }
   };
+  playSoundRef.current = playSound;
 
   const handleUpdateIntimacy = async (level: IntimateId) => {
     if (!gameState) return;
@@ -319,13 +205,6 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     const newState = { ...gameState, intimacyLevel: level as any };
     updateGameState(newState);
     
-    if (!isLocal) {
-      try {
-        await supabase.from('rooms').update({ intimacy_level: level }).eq('id', roomId);
-      } catch (err) {
-        console.error('Update intimacy error:', err);
-      }
-    }
   };
 
   const handleUpdateCategories = async (cats: Category[]) => {
@@ -336,13 +215,6 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     const newState = { ...gameState, categories: cats };
     updateGameState(newState);
     
-    if (!isLocal) {
-      try {
-        await supabase.from('rooms').update({ categories: cats }).eq('id', roomId);
-      } catch (err) {
-        console.error('Update categories error:', err);
-      }
-    }
   };
 
   const handleUpgrade = () => {
@@ -539,8 +411,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       const reader = new FileReader();
       reader.onloadend = () => {
         const base64 = reader.result as string;
-        // Supabase Realtime has a limit, so we resize if needed or warn
-        // For now, let's just use it and see
+        // Room state has a size limit, so large images may be rejected on sync
         setResponseImage(base64);
       };
       reader.readAsDataURL(file);
@@ -665,21 +536,10 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
   const handleReaction = (emoji: string) => {
     const currentId = isLocal ? activeLocalPlayerId : playerId;
-    if (!currentId) return;
-
-    if (!isLocal && channelRef.current) {
-      channelRef.current.send({
-        type: 'broadcast',
-        event: 'reaction',
-        payload: { playerId: currentId, emoji }
-      });
-    }
-    setGameState(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        reactions: { ...(prev.reactions || {}), [currentId]: emoji }
-      };
+    if (!currentId || !gameState) return;
+    updateGameState({
+      ...gameState,
+      reactions: { ...(gameState.reactions || {}), [currentId]: emoji },
     });
   };
 

@@ -1,20 +1,36 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# SpicyCircle
 
-# Run and deploy your AI Studio app
+Multiplayer Truth or Dare for groups and couples. Local Party (pass the
+phone) works fully offline; Online Multiplayer uses room codes.
 
-This contains everything you need to run your app locally.
+## Stack (Cloudflare, free tier)
 
-View your app in AI Studio: https://ai.studio/apps/70fd1b00-2b94-4be6-bf26-bf486394deb3
+- Cloudflare Pages (static build, `dist`) + Pages Functions (`functions/api`)
+- D1 database `spicycircle` (binding `DB`): rooms, players, game_state
+- Online sync is short-interval polling (2s) — no realtime service needed
+- Guest identity is a signed token issued by `/api/guest`
+- Stripe Spicy Pass checkout via `/api/create-checkout-session`
+- Custom prompts via `/api/prompt` (server-side Gemini, static fallback)
 
-## Run Locally
+## Develop
 
-**Prerequisites:**  Node.js
+```bash
+npm install
+npm run dev     # UI only; online rooms need the API below
+npm run lint
+npm test
+npm run build
+```
 
+## Deploy (Cloudflare Pages)
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+1. Create D1 database `spicycircle`, put its ID in `wrangler.toml`.
+2. Apply `migrations/0001_init.sql`, then `migrations/0002_import_rooms.sql`
+   (81 rooms imported from the previous Supabase export).
+3. Create Pages project `spicycircle` from this repo, branch `main`,
+   build `npm run build`, output `dist`. Bind D1 as `DB`.
+4. Set secrets: `SESSION_SECRET` (required for online rooms),
+   `STRIPE_SECRET_KEY` (Spicy Pass), `GEMINI_API_KEY` (custom prompts),
+   optional `GEMINI_MODEL`, `APP_URL`.
+5. Verify on the `*.pages.dev` preview, then add custom domain
+   `spicycircle.fidetv.online`.

@@ -1,0 +1,123 @@
+import type { Category, GameMode, GameState, IntimacyLevel, Prompt, Room } from '../types/game';
+
+export interface Guest {
+  id: string;
+  name: string;
+  token: string | null;
+}
+
+const GUEST_KEY = 'spicy_guest';
+
+export function loadGuest(): Guest | null {
+  try {
+    const raw = localStorage.getItem(GUEST_KEY);
+    return raw ? (JSON.parse(raw) as Guest) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveGuest(guest: Guest) {
+  localStorage.setItem(GUEST_KEY, JSON.stringify(guest));
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const guest = loadGuest();
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      'content-type': 'application/json',
+      ...(guest?.token ? { authorization: `Bearer ${guest.token}` } : {}),
+      ...(init.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error((data as any)?.error || 'Connection failed. Please try again.') as Error & { data?: any; status?: number };
+    err.data = data;
+    err.status = res.status;
+    throw err;
+  }
+  return data as T;
+}
+
+/** Signed guest identity from the Cloudflare API. Falls back to a local-only
+ *  guest (Local Party still works) when the online service is unreachable. */
+export async function enterAsGuest(name: string): Promise<{ guest: Guest; online: boolean }> {
+  const existing = loadGuest();
+  try {
+    if (existing?.token) {
+      const guest = { ...existing, name };
+      saveGuest(guest);
+      return { guest, online: true };
+    }
+    const data = await request<{ playerId: string; name: string; token: string }>('/api/guest', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+    const guest = { id: data.playerId, name: data.name, token: data.token };
+    saveGuest(guest);
+    return { guest, online: true };
+  } catch {
+    const guest = existing || {
+      id: 'guest-' + Math.random().toString(36).slice(2, 11),
+      name,
+      token: null,
+    };
+    guest.name = name;
+    saveGuest(guest);
+    return { guest, online: false };
+  }
+}
+
+export interface RoomSnapshot {
+  room: Room;
+  state: GameState;
+  version: number;
+  typing: Record<string, boolean>;
+}
+
+export function createOnlineRoom(settings: {
+  mode: GameMode;
+  intimacyLevel: IntimacyLevel;
+  categories: Category[];
+  name: string;
+}) {
+  return request<RoomSnapshot>('/api/rooms', { method: 'POST', body: JSON.stringify(settings) });
+}
+
+export function joinOnlineRoom(code: string, name: string) {
+  return request<RoomSnapshot>('/api/rooms/join', {
+    method: 'POST',
+    body: JSON.stringify({ code, name }),
+  });
+}
+
+export function pollRoom(roomId: string, typing: boolean, name: string) {
+  return request<RoomSnapshot>(`/api/rooms/${roomId}/poll`, {
+    method: 'POST',
+    body: JSON.stringify({ typing, name }),
+  });
+}
+
+export function pushRoomState(roomId: string, state: GameState, version: number) {
+  return request<{ version: number }>(`/api/rooms/${roomId}/state`, {
+    method: 'PUT',
+    body: JSON.stringify({ state, version }),
+  });
+}
+
+export function leaveRoom(roomId: string) {
+  return request<{ ok: boolean }>(`/api/rooms/${roomId}/leave`, { method: 'POST', body: '{}' })
+    .catch(() => undefined);
+}
+
+export function requestCustomPrompt(input: {
+  mode: GameMode;
+  intimacyLevel: IntimacyLevel;
+  categories: Category[];
+  type: 'truth' | 'dare';
+  excludeTexts: string[];
+}) {
+  return request<Prompt>('/api/prompt', { method: 'POST', body: JSON.stringify(input) });
+}
