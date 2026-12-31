@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { joinOnlineRoom, leaveRoom, pollRoom, pushRoomState } from '../lib/api';
+import { fetchPremium, joinOnlineRoom, leaveRoom, pollRoom, pushRoomState } from '../lib/api';
 import { GameState, Player, GameMode, IntimacyLevel, Category } from '../types/game';
 import { generatePrompt } from '../lib/promptGenerator';
 import { sounds } from '../lib/sounds';
@@ -52,8 +52,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   const [activeLocalPlayerId, setActiveLocalPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showDareConfirmation, setShowDareConfirmation] = useState(false);
-  // Premium has no server verification yet; never trust a local flag.
-  const [isPremium] = useState(false);
+  const [isPremium, setIsPremium] = useState(false);
+  useEffect(() => { void fetchPremium().then(setIsPremium); }, []);
   const [showSpicyPass, setShowSpicyPass] = useState(false);
   const gameStateRef = useRef<GameState | null>(null);
   const versionRef = useRef(0);

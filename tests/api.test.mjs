@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { handleApi, signGuestToken, verifyGuestToken } from '../worker/api.js';
+import { handleApi, signGuestToken, verifyGuestToken, verifyPaystackSignature } from '../worker/api.js';
+import { createHmac } from 'node:crypto';
 
 function makeDb() {
   const sqlite = new DatabaseSync(':memory:');
@@ -49,8 +50,8 @@ test('health and honest unavailable states without secrets', async () => {
   const e = env();
   const health = await (await handleApi(req('/api/health'), e)).json();
   assert.equal(health.ok, true);
-  const stripe = await handleApi(req('/api/create-checkout-session', { method: 'POST', body: {} }), e);
-  assert.equal(stripe.status, 503);
+  const paystack = await handleApi(req('/api/create-checkout-session', { method: 'POST', body: {} }), e);
+  assert.equal(paystack.status, 503);
   const prompt = await handleApi(req('/api/prompt', { method: 'POST', body: {} }), e);
   assert.equal(prompt.status, 501);
   const noSecret = await handleApi(
@@ -342,7 +343,26 @@ test('non-host cannot change room settings through state push', async () => {
 });
 
 test('checkout and custom prompt require guest auth when configured', async () => {
-  const e = { DB: makeDb(), SESSION_SECRET: 'test-secret', STRIPE_SECRET_KEY: 'sk_test_x', GEMINI_API_KEY: 'x' };
+  const e = { DB: makeDb(), SESSION_SECRET: 'test-secret', PAYSTACK_SECRET_KEY: 'sk_test_x', GEMINI_API_KEY: 'x' };
   assert.equal((await handleApi(req('/api/create-checkout-session', { method: 'POST', body: {} }), e)).status, 401);
   assert.equal((await handleApi(req('/api/prompt', { method: 'POST', body: {} }), e)).status, 401);
+});
+
+test('paystack webhook signature verifies and grants premium', async () => {
+  const e = { ...env(), PAYSTACK_SECRET_KEY: 'sk_test_x' };
+  const g = await guest(e, 'Ada');
+  const payload = JSON.stringify({ event: 'charge.success', data: {
+    status: 'success', amount: 150000, reference: 'ref1',
+    customer: { email: 'ada@example.com' }, metadata: { player_id: g.playerId } } });
+  const sig = createHmac('sha512', 'sk_test_x').update(payload).digest('hex');
+  assert.equal(await verifyPaystackSignature('sk_test_x', payload, sig), true);
+  assert.equal(await verifyPaystackSignature('sk_test_x', payload, 'bad'), false);
+  const bad = await handleApi(new Request('https://spicycircle.test/api/paystack/webhook',
+    { method: 'POST', headers: { 'x-paystack-signature': 'bad' }, body: payload }), e);
+  assert.equal(bad.status, 401);
+  const ok = await handleApi(new Request('https://spicycircle.test/api/paystack/webhook',
+    { method: 'POST', headers: { 'x-paystack-signature': sig }, body: payload }), e);
+  assert.equal(ok.status, 200);
+  const status = await (await handleApi(req('/api/premium/status', { token: g.token }), e)).json();
+  assert.equal(status.premium, true);
 });

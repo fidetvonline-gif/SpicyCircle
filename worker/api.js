@@ -40,6 +40,11 @@ export const SCHEMA_STATEMENTS = [
     avatar TEXT,
     PRIMARY KEY (room_id, player_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS premium_entitlements (
+    player_id TEXT PRIMARY KEY, email TEXT, reference TEXT UNIQUE,
+    status TEXT NOT NULL DEFAULT 'active', amount_kobo INTEGER,
+    expires_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS game_state (
     room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
     state TEXT NOT NULL,
@@ -226,6 +231,45 @@ async function memberRoom(db, roomId, playerId) {
   return { room };
 }
 
+
+// --- Paystack premium (server-verified only) ---
+// Existing Spicy Pass price was $1.00 lifetime; Paystack charges NGN, so
+// default ₦1,500 (150000 kobo), overridable via PAYSTACK_AMOUNT_KOBO.
+// Set PAYSTACK_PLAN_CODE to sell it as a recurring Paystack subscription
+// plan instead of a one-time payment.
+export const PREMIUM_AMOUNT_KOBO = 150000;
+const premiumAmount = (env) => {
+  const n = parseInt(env.PAYSTACK_AMOUNT_KOBO || '', 10);
+  return Number.isFinite(n) && n > 0 ? n : PREMIUM_AMOUNT_KOBO;
+};
+async function hmacHex(secret, data, hash='SHA-512') {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret),
+    { name: 'HMAC', hash }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
+  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2,'0')).join('');
+}
+export async function verifyPaystackSignature(secret, rawBody, signature) {
+  if (!secret || !signature) return false;
+  return (await hmacHex(secret, rawBody)) === String(signature).toLowerCase();
+}
+async function grantPremium(db, playerId, email, reference, amount) {
+  if (!playerId) return;
+  const now = new Date().toISOString();
+  await db.prepare(`INSERT INTO premium_entitlements (player_id,email,reference,status,amount_kobo,created_at,updated_at)
+    VALUES (?,?,?,'active',?,?,?) ON CONFLICT(player_id) DO UPDATE SET
+    email=excluded.email, reference=excluded.reference, status='active',
+    amount_kobo=excluded.amount_kobo, updated_at=excluded.updated_at`)
+    .bind(playerId, email || null, reference || null, amount || null, now, now).run();
+}
+async function hasPremium(db, playerId) {
+  try {
+    const row = await db.prepare("SELECT status, expires_at FROM premium_entitlements WHERE player_id=?")
+      .bind(playerId).first();
+    return !!row && row.status === 'active' && (!row.expires_at || row.expires_at > new Date().toISOString());
+  } catch { return false; }
+}
+const wantsPremium = (level, cats) => level === 3 || (cats || []).includes('spicy');
+
 export async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/$/, '') || '/';
@@ -237,9 +281,9 @@ export async function handleApi(request, env) {
   }
   if (!db) return fail(503, 'Online rooms are not available right now. Local Party still works.');
 
-  let body = {};
+  let body = {}; let rawBody = '';
   if (method === 'POST' || method === 'PUT') {
-    try { body = await request.json(); } catch { body = {}; }
+    try { rawBody = await request.text(); body = rawBody ? JSON.parse(rawBody) : {}; } catch { body = {}; }
   }
 
   try {
@@ -253,36 +297,76 @@ export async function handleApi(request, env) {
       return json({ playerId, name, token });
     }
 
-    if (path === '/api/create-checkout-session' && method === 'POST') {
-      if (!env.STRIPE_SECRET_KEY) {
-        return fail(503, 'Spicy Pass checkout is not available right now.');
+    if (path === '/api/paystack/webhook' && method === 'POST') {
+      if (!env.PAYSTACK_SECRET_KEY) return fail(503, 'Payments are not available right now.');
+      const sig = request.headers.get('x-paystack-signature');
+      if (!(await verifyPaystackSignature(env.PAYSTACK_SECRET_KEY, rawBody, sig))) {
+        return fail(401, 'Invalid signature.');
       }
-      if (!(await auth(request, env))) return fail(401, 'Please enter the circle again.');
+      const event = body?.event; const data = body?.data || {};
+      if (event === 'charge.success' && data.status === 'success'
+          && Number(data.amount) >= premiumAmount(env)) {
+        const playerId = data.metadata?.player_id || data.metadata?.custom_fields?.find?.(f => f.variable_name === 'player_id')?.value;
+        await grantPremium(db, playerId, data.customer?.email, data.reference, Number(data.amount));
+      }
+      if ((event === 'subscription.disable' || event === 'subscription.not_renew') && data.customer?.email) {
+        await db.prepare("UPDATE premium_entitlements SET status='inactive', updated_at=? WHERE email=?")
+          .bind(new Date().toISOString(), data.customer.email).run();
+      }
+      return json({ ok: true });
+    }
+
+    if (path === '/api/premium/status' && method === 'GET') {
+      const user = await auth(request, env);
+      if (!user) return fail(401, 'Please enter the circle again.');
+      return json({ premium: await hasPremium(db, user.sub),
+        checkoutAvailable: !!env.PAYSTACK_SECRET_KEY, amountKobo: premiumAmount(env),
+        subscription: !!env.PAYSTACK_PLAN_CODE });
+    }
+
+    if (path === '/api/premium/verify' && method === 'POST') {
+      if (!env.PAYSTACK_SECRET_KEY) return fail(503, 'Spicy Pass checkout is not available right now. No payment was taken.');
+      const user = await auth(request, env);
+      if (!user) return fail(401, 'Please enter the circle again.');
+      const reference = String(body.reference || '').trim();
+      if (!reference) return fail(400, 'Missing payment reference.');
+      const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+        { headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` } });
+      const data = await res.json().catch(() => ({}));
+      const tx = data?.data;
+      if (!res.ok || !tx || tx.status !== 'success' || Number(tx.amount) < premiumAmount(env)) {
+        return fail(402, 'Payment could not be verified. Spicy Pass stays locked.');
+      }
+      const owner = tx.metadata?.player_id;
+      if (owner && owner !== user.sub) return fail(403, 'That payment belongs to another player.');
+      await grantPremium(db, user.sub, tx.customer?.email, tx.reference, Number(tx.amount));
+      return json({ premium: true });
+    }
+
+    if (path === '/api/create-checkout-session' && method === 'POST') {
+      if (!env.PAYSTACK_SECRET_KEY) {
+        return fail(503, 'Spicy Pass checkout is not available right now. No payment was taken.');
+      }
+      const user = await auth(request, env);
+      if (!user) return fail(401, 'Please enter the circle again.');
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'Enter a valid email for your Paystack receipt.');
       let origin = url.origin;
-      try { if (env.APP_URL) origin = new URL(env.APP_URL).origin; } catch { /* use request origin */ }
-      const form = new URLSearchParams({
-        'payment_method_types[0]': 'card',
-        'line_items[0][price_data][currency]': 'usd',
-        'line_items[0][price_data][product_data][name]': 'Spicy Pass - Lifetime Access',
-        'line_items[0][price_data][product_data][description]':
-          'Unlock all premium features, extra spicy levels, and AI custom prompts.',
-        'line_items[0][price_data][unit_amount]': '100',
-        'line_items[0][quantity]': '1',
-        mode: 'payment',
-        success_url: `${origin}/?payment=success`,
-        cancel_url: `${origin}/?payment=cancel`,
-      });
-      const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      try { if (env.APP_URL) origin = new URL(env.APP_URL).origin; } catch { /* request origin */ }
+      const payload = {
+        email, amount: premiumAmount(env), currency: 'NGN',
+        callback_url: `${origin}/?payment=paystack`,
+        metadata: { player_id: user.sub, product: 'spicy-pass' },
+      };
+      if (env.PAYSTACK_PLAN_CODE) payload.plan = env.PAYSTACK_PLAN_CODE;
+      const res = await fetch('https://api.paystack.co/transaction/initialize', {
         method: 'POST',
-        headers: {
-          authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
-          'content-type': 'application/x-www-form-urlencoded',
-        },
-        body: form,
+        headers: { authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`, 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.url) return fail(502, 'Could not start checkout. Please try again.');
-      return json({ url: data.url });
+      if (!res.ok || !data?.data?.authorization_url) return fail(502, 'Could not start Paystack checkout. Please try again.');
+      return json({ url: data.data.authorization_url, reference: data.data.reference });
     }
 
     if (path === '/api/prompt' && method === 'POST') {
@@ -338,6 +422,9 @@ export async function handleApi(request, env) {
       const level = [1, 2, 3].includes(body.intimacyLevel) ? body.intimacyLevel : 1;
       const categories = cleanCategories(body.categories);
       const name = cleanName(body.name || user.name);
+      if (wantsPremium(level, categories) && !(await hasPremium(db, user.sub))) {
+        return fail(403, 'Level 3 and the Spicy category need Spicy Pass.');
+      }
       for (let attempt = 0; attempt < 8; attempt++) {
         const code = Array.from(crypto.getRandomValues(new Uint8Array(6)))
           .map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');

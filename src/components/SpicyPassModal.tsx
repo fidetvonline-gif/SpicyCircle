@@ -33,16 +33,17 @@ const FEATURES = [
 export default function SpicyPassModal({ isOpen, onClose }: SpicyPassModalProps) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [email, setEmail] = React.useState('');
 
   if (!isOpen) return null;
 
-  const handleStripeCheckout = async () => {
+  const handlePaystackCheckout = async () => {
     setLoading(true);
     setError(null);
     try {
       const guest = loadGuest();
       if (!guest?.token) await enterAsGuest(guest?.name || 'Player', guest?.avatar);
-      const data = await createCheckoutSession();
+      const data = await createCheckoutSession(email.trim());
       if (data.url) window.location.href = data.url;
       else throw new Error('Failed to create checkout session');
     } catch (err: any) {
@@ -106,20 +107,26 @@ export default function SpicyPassModal({ isOpen, onClose }: SpicyPassModalProps)
               </div>
             )}
 
+            <div className="space-y-2">
+              <label htmlFor="pass-email" className="text-[10px] font-black uppercase tracking-widest text-white/40 block">Email for Paystack receipt</label>
+              <input id="pass-email" type="email" autoComplete="email" value={email}
+                onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
+                className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-rose-500" />
+            </div>
             <div className="pt-4 space-y-4">
               <button
-                onClick={handleStripeCheckout}
+                onClick={handlePaystackCheckout}
                 disabled={loading}
                 className={cn(
                   "w-full py-5 text-black font-black rounded-2xl transition-all shadow-xl flex items-center justify-center gap-3 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed",
                   loading ? "bg-neutral-800 text-white/50" : "bg-white hover:bg-rose-500 hover:text-white"
                 )}
               >
-                <span>{loading ? 'Checking checkout...' : 'Check if Spicy Pass is available'}</span>
+                <span>{loading ? 'Opening Paystack...' : 'Unlock with Paystack — ₦1,500'}</span>
                 {!loading && <Zap className="w-4 h-4 fill-current" />}
               </button>
               <p className="text-[10px] text-center text-white/20 px-8">
-                Spicy Pass unlocks only after a server-verified payment. If checkout is not available yet, no payment is taken and premium stays locked.
+                Secure checkout via Paystack (card, transfer, USSD). Spicy Pass unlocks only after our server verifies your payment. If checkout is unavailable, no payment is taken.
               </p>
             </div>
           </div>

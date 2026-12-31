@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { AVATARS, createOnlineRoom, enterAsGuest, joinOnlineRoom } from '../lib/api';
+import { AVATARS, createOnlineRoom, enterAsGuest, fetchPremium, joinOnlineRoom } from '../lib/api';
 import { GameMode, IntimacyLevel, Category } from '../types/game';
 import { Users, User, Flame, Heart, Sparkles, Plus, ArrowRight, Shield, HelpCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -25,7 +25,8 @@ export default function JoinCreate({ playerName, playerAvatar, onAvatarChange, o
   const [error, setError] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showPass, setShowPass] = useState(false);
-  const isPremium = false; // no server-verified premium yet
+  const [isPremium, setIsPremium] = useState(false);
+  useEffect(() => { void fetchPremium().then(setIsPremium); }, []);
 
   // Create Settings
   const [isLocal, setIsLocal] = useState(false);

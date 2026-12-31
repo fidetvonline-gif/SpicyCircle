@@ -35,7 +35,7 @@ npm run build
 3. Create Pages project `spicycircle` from this repo, branch `main`,
    build `npm run build`, output `dist`. Bind D1 as `DB`.
 4. Set secrets: `SESSION_SECRET` (required for online rooms),
-   `STRIPE_SECRET_KEY` (Spicy Pass), `GEMINI_API_KEY` (custom prompts),
+   `PAYSTACK_SECRET_KEY` (Spicy Pass, ₦1,500 default; optional `PAYSTACK_PLAN_CODE` for a recurring plan, `PAYSTACK_AMOUNT_KOBO` to change price; webhook URL `https://spicycircle.fidetv.online/api/paystack/webhook`), `GEMINI_API_KEY` (custom prompts),
    optional `GEMINI_MODEL`, `APP_URL`.
 5. Verify on the `*.pages.dev` preview, then add custom domain
    `spicycircle.fidetv.online`.

@@ -133,6 +133,15 @@ export function requestCustomPrompt(input: {
   return request<Prompt>('/api/prompt', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function createCheckoutSession() {
-  return request<{ url: string }>('/api/create-checkout-session', { method: 'POST', body: '{}' });
+export function createCheckoutSession(email: string) {
+  return request<{ url: string; reference: string }>('/api/create-checkout-session',
+    { method: 'POST', body: JSON.stringify({ email }) });
+}
+export async function fetchPremium(): Promise<boolean> {
+  try { return (await request<{ premium: boolean }>('/api/premium/status')).premium; }
+  catch { return false; }
+}
+export function verifyPremium(reference: string) {
+  return request<{ premium: boolean }>('/api/premium/verify',
+    { method: 'POST', body: JSON.stringify({ reference }) });
 }

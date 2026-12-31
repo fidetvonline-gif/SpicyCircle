@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AVATARS, enterAsGuest, loadGuest, type Guest } from './lib/api';
+import { AVATARS, enterAsGuest, loadGuest, verifyPremium, type Guest } from './lib/api';
 import JoinCreate from './components/JoinCreate';
 import GameRoom from './components/GameRoom';
 import InstallPrompt from './components/InstallPrompt';
@@ -29,11 +29,17 @@ export default function App() {
   useEffect(() => {
     setLoading(false);
     const payment = new URLSearchParams(window.location.search).get('payment');
-    // No server-verified payment exists yet (Stripe unset), so a
-    // ?payment=success link must never unlock premium. Clear any
-    // previously faked local unlock too.
+    // Premium unlocks only after server verification with Paystack.
+    // A bare ?payment=success link must never unlock it.
     localStorage.removeItem('spicy_pass_unlocked');
-    if (payment === 'success') {
+    const reference = new URLSearchParams(window.location.search).get('reference')
+      || new URLSearchParams(window.location.search).get('trxref');
+    if (payment === 'paystack' && reference) {
+      verifyPremium(reference)
+        .then(() => setNotice('Payment verified — Spicy Pass is unlocked. Extra Spicy is open.'))
+        .catch(() => setNotice('Payment could not be verified yet, so Spicy Pass stays locked.'));
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (payment === 'success') {
       setNotice('Payment could not be verified, so Spicy Pass stays locked.');
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (payment === 'cancel') {
