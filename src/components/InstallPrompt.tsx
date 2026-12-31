@@ -51,19 +51,19 @@ export default function InstallPrompt() {
             initial={{ opacity: 0, y: 100, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 100, scale: 0.9 }}
-            className="w-full max-w-sm bg-neutral-900 border border-white/10 rounded-[2.5rem] p-6 shadow-2xl pointer-events-auto relative overflow-hidden"
+            className="w-full max-w-sm bg-neutral-900 border border-neutral-800 rounded-xl p-6 pointer-events-auto relative"
           >
-            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-rose-500 to-indigo-500" />
+            <div className="absolute top-0 left-0 w-full h-1 bg-rose-500" />
             
             <button
               onClick={handleDismiss}
-              className="absolute top-4 right-4 p-2 bg-white/5 hover:bg-white/10 text-white/40 rounded-full transition-all"
+              className="absolute top-4 right-4 p-2 bg-neutral-900 hover:bg-neutral-800 text-white/40 rounded-lg transition-all"
             >
               <X className="w-4 h-4" />
             </button>
 
             <div className="flex flex-col items-center text-center space-y-4">
-              <div className="w-16 h-16 bg-rose-500 rounded-2xl flex items-center justify-center shadow-xl shadow-rose-500/20 rotate-3">
+              <div className="w-16 h-16 bg-rose-500 rounded-lg flex items-center justify-center">
                 <Flame className="w-10 h-10 text-white" />
               </div>
               
@@ -77,13 +77,13 @@ export default function InstallPrompt() {
               <div className="w-full grid grid-cols-2 gap-3 pt-2">
                 <button
                   onClick={handleDismiss}
-                  className="py-4 bg-white/5 hover:bg-white/10 text-white/60 font-bold rounded-2xl transition-all text-sm"
+                  className="py-4 bg-neutral-900 hover:bg-neutral-800 text-white/60 font-bold rounded-lg transition-all text-sm"
                 >
                   Not Now
                 </button>
                 <button
                   onClick={handleInstall}
-                  className="py-4 bg-white text-black font-black rounded-2xl hover:scale-[1.02] active:scale-95 transition-all text-sm flex items-center justify-center gap-2"
+                  className="py-4 bg-white text-black font-black rounded-lg transition-all text-sm flex items-center justify-center gap-2"
                 >
                   <Download className="w-4 h-4" />
                   Install

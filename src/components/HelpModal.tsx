@@ -61,29 +61,29 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/95"
+            className="absolute inset-0 bg-black/80"
           />
           
           <motion.div
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative w-full max-w-2xl bg-neutral-900 border border-white/10 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]" role="dialog" aria-modal="true" aria-label="Game guide"
+            className="relative w-full max-w-2xl bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden flex flex-col max-h-[85vh]" role="dialog" aria-modal="true" aria-label="Game guide"
           >
             {/* Header */}
-            <div className="p-6 border-b border-white/10 flex items-center justify-between bg-white/5">
+            <div className="p-6 border-b border-neutral-800 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-rose-500 rounded-xl flex items-center justify-center">
                   <HelpCircle className="w-6 h-6 text-white" />
                 </div>
                 <div>
                   <h2 className="text-xl font-black text-white tracking-tight">Game Guide</h2>
-                  <p className="text-[10px] text-white/40 uppercase tracking-widest font-bold">Everything you need to know</p>
+                  <p className="text-xs text-white/50">Everything you need to know</p>
                 </div>
               </div>
               <button
                 onClick={onClose} aria-label="Close help"
-                className="p-2 bg-white/5 hover:bg-white/10 text-white/40 rounded-full transition-all"
+                className="p-2 bg-neutral-900 hover:bg-neutral-800 text-white/40 rounded-lg transition-all"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -99,8 +99,8 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
                   </div>
                   <div className="grid gap-3">
                     {section.content.map((item, i) => (
-                      <div key={i} className="flex gap-3 p-4 bg-white/5 border border-white/5 rounded-2xl">
-                        <div className="w-5 h-5 bg-white/10 rounded-full flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-white/40">
+                      <div key={i} className="flex gap-3 py-4 border-b border-neutral-800 last:border-0">
+                        <div className="w-5 h-5 bg-neutral-800 rounded-full flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-white/40">
                           {i + 1}
                         </div>
                         <p className="text-sm text-white/60 leading-relaxed">{item}</p>
@@ -110,7 +110,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
                 </div>
               ))}
 
-              <div className="p-6 bg-rose-500/10 border border-rose-500/20 rounded-[2rem] text-center space-y-2">
+              <div className="p-6 bg-rose-500/10 border border-rose-500/20 rounded-xl text-center space-y-2">
                 <Info className="w-8 h-8 text-rose-500 mx-auto mb-2" />
                 <h4 className="text-rose-500 font-black">Ready to start?</h4>
                 <p className="text-sm text-rose-500/60">The best way to learn is to play. Grab some friends and enter the circle!</p>
@@ -118,10 +118,10 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
             </div>
 
             {/* Footer */}
-            <div className="p-4 border-t border-white/10 bg-black/40 text-center">
+            <div className="p-4 border-t border-neutral-800 text-center">
               <button
                 onClick={onClose}
-                className="w-full py-4 bg-white text-black font-black rounded-2xl hover:bg-white/90 transition-all"
+                className="w-full py-4 bg-white text-black font-black rounded-lg hover:bg-neutral-200 transition-all"
               >
                 Got it, let's play!
               </button>

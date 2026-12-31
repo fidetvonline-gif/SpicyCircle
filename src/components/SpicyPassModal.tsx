@@ -61,36 +61,29 @@ export default function SpicyPassModal({ isOpen, onClose }: SpicyPassModalProps)
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[300] flex items-center justify-center p-4"
       >
-        <div className="absolute inset-0 bg-black/90 backdrop-blur-xl" onClick={onClose} />
+        <div className="absolute inset-0 bg-black/80" onClick={onClose} />
         
         <motion.div
           initial={{ scale: 0.9, opacity: 0, y: 40 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 40 }}
-          className="relative w-full max-w-md bg-neutral-900 border border-rose-500/30 rounded-[3rem] overflow-hidden shadow-[0_0_50px_-12px_rgba(244,63,94,0.3)]"
+          className="relative w-full max-w-md bg-neutral-900 border border-rose-500/30 rounded-xl overflow-hidden"
         >
-          {/* Header Image/Gradient */}
-          <div className="h-48 bg-gradient-to-br from-rose-600 via-rose-500 to-orange-400 p-8 flex flex-col justify-end relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-8 opacity-10">
-              <Flame className="w-32 h-32 rotate-12" />
-            </div>
+          <div className="bg-rose-500 p-6 relative">
             <div className="absolute top-4 right-4">
-               <button onClick={onClose} aria-label="Close Spicy Pass" className="p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors">
+               <button onClick={onClose} aria-label="Close Spicy Pass" className="p-2 bg-neutral-900 hover:bg-neutral-950 rounded-full text-white transition-colors">
                  <X className="w-5 h-5" />
                </button>
             </div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-black/20 backdrop-blur-md rounded-full w-fit mb-3">
-              <Sparkles className="w-3 h-3 text-amber-300" />
-              <span className="text-[10px] font-black text-white uppercase tracking-widest">Premium Content</span>
-            </div>
-            <h2 className="text-4xl font-black text-white leading-tight">Spicy Pass</h2>
+            <h2 className="text-2xl font-bold text-white">Spicy Pass</h2>
+            <p className="text-white/80 text-sm mt-1">Premium content, one payment.</p>
           </div>
 
-          <div className="p-8 space-y-6">
+          <div className="p-6 space-y-6">
             <div className="space-y-5">
               {FEATURES.map((feature, i) => (
                 <div key={i} className="flex gap-4">
-                  <div className={cn("w-10 h-10 rounded-2xl bg-white/5 flex items-center justify-center shrink-0 border border-white/10", feature.color)}>
+                  <div className={cn("w-8 h-8 flex items-center justify-center shrink-0", feature.color)}>
                     <feature.icon className="w-5 h-5" />
                   </div>
                   <div>
@@ -108,17 +101,17 @@ export default function SpicyPassModal({ isOpen, onClose }: SpicyPassModalProps)
             )}
 
             <div className="space-y-2">
-              <label htmlFor="pass-email" className="text-[10px] font-black uppercase tracking-widest text-white/40 block">Email for Paystack receipt</label>
+              <label htmlFor="pass-email" className="text-xs font-semibold text-white/40 block">Email for Paystack receipt</label>
               <input id="pass-email" type="email" autoComplete="email" value={email}
                 onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
-                className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-rose-500" />
+                className="w-full bg-neutral-900 border border-neutral-800 rounded-lg p-4 text-white font-bold focus:outline-none focus:border-rose-500" />
             </div>
             <div className="pt-4 space-y-4">
               <button
                 onClick={handlePaystackCheckout}
                 disabled={loading}
                 className={cn(
-                  "w-full py-5 text-black font-black rounded-2xl transition-all shadow-xl flex items-center justify-center gap-3 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed",
+                  "w-full py-4 text-black font-bold rounded-lg transition-colors flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed",
                   loading ? "bg-neutral-800 text-white/50" : "bg-white hover:bg-rose-500 hover:text-white"
                 )}
               >

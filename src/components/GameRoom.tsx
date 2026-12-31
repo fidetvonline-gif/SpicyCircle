@@ -675,15 +675,15 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       
       {showExitConfirm && (
         <div className="fixed inset-0 z-[210] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Confirm exit">
-          <div className="absolute inset-0 bg-black/90" onClick={() => setShowExitConfirm(false)} />
-          <div className="relative w-full max-w-sm bg-neutral-900 border border-white/10 rounded-[2rem] p-6 text-center">
+          <div className="absolute inset-0 bg-black/80" onClick={() => setShowExitConfirm(false)} />
+          <div className="relative w-full max-w-sm bg-neutral-900 border border-neutral-800 rounded-xl p-6 text-center">
             <h2 className="text-xl font-black text-white mb-2">Leave {isLocal ? 'this party' : 'this room'}?</h2>
             <p className="text-white/50 text-sm mb-6">{!isLocal && gameState.players.find(p => p.id === playerId)?.isHost
               ? 'You are the host — exiting closes this room permanently for everyone. It cannot be reopened.'
               : isLocal ? 'This local party will end on this device.' : 'You can rejoin later with the room code while the room is open.'}</p>
             <div className="flex gap-3">
-              <button onClick={() => setShowExitConfirm(false)} className="flex-1 py-3 bg-white/5 text-white font-bold rounded-2xl">Stay</button>
-              <button onClick={confirmExit} className="flex-1 py-3 bg-rose-500 text-white font-bold rounded-2xl">Exit</button>
+              <button onClick={() => setShowExitConfirm(false)} className="flex-1 py-3 bg-neutral-900 text-white font-bold rounded-lg">Stay</button>
+              <button onClick={confirmExit} className="flex-1 py-3 bg-rose-500 text-white font-bold rounded-lg">Exit</button>
             </div>
           </div>
         </div>
@@ -697,7 +697,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
             exit={{ opacity: 0, y: -20 }}
             className="fixed top-20 left-1/2 -translate-x-1/2 z-[200] w-full max-w-sm px-4"
           >
-            <div className="bg-rose-500 text-white p-4 rounded-2xl shadow-2xl flex items-center gap-3 border border-white/20">
+            <div className="bg-rose-500 text-white p-4 rounded-lg flex items-center gap-3 border border-neutral-700">
               <Flame className="w-6 h-6 shrink-0" />
               <p className="text-sm font-bold">{error}</p>
             </div>
@@ -713,17 +713,17 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       />
 
       {/* Header */}
-      <header className="p-4 flex items-center justify-between border-b border-white/10 bg-black/90 sticky top-0 z-50">
+      <header className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-950 sticky top-0 z-50">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-rose-500 rounded-full flex items-center justify-center shadow-lg shadow-rose-500/20">
+          <div className="w-8 h-8 bg-rose-500 rounded-lg flex items-center justify-center">
             <Flame className="w-5 h-5 text-white" />
           </div>
-          <span className="font-bold text-xl tracking-tight text-white italic uppercase italic">SpicyCircle</span>
+          <span className="font-bold text-lg tracking-tight text-white">SpicyCircle</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowHelp(true)}
-            className="p-2 bg-white/5 hover:bg-white/10 text-white/60 rounded-full transition-all"
+            className="p-2 bg-neutral-900 hover:bg-neutral-800 text-white/60 rounded-lg transition-all"
             title="Help" aria-label="Help"
           >
             <HelpCircle className="w-5 h-5" />
@@ -731,7 +731,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
           
           <button
             onClick={() => setShowHistory(true)}
-            className="p-2 bg-white/5 hover:bg-white/10 text-white/60 rounded-full transition-all"
+            className="p-2 bg-neutral-900 hover:bg-neutral-800 text-white/60 rounded-lg transition-all"
             title="History" aria-label="History"
           >
             <History className="w-5 h-5" />
@@ -739,28 +739,28 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
           <button
             onClick={() => setShowSettings(true)} aria-label="Settings"
-            className="p-2 bg-white/5 hover:bg-white/10 text-white/60 rounded-full transition-all"
+            className="p-2 bg-neutral-900 hover:bg-neutral-800 text-white/60 rounded-lg transition-all"
           >
             <Settings className="w-5 h-5" />
           </button>
           {!isLocal && (
             <button
               onClick={copyRoomCode} aria-label={`Copy room code ${roomCode}`}
-              className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-full text-sm transition-all border border-white/10"
+              className="flex items-center gap-2 px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 rounded-md text-sm transition-all border border-neutral-800"
             >
               {copying ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
               <span className="font-mono">{roomCode}</span>
             </button>
           )}
           {isLocal && (
-            <div className="px-3 py-1 bg-white/5 rounded-full text-[10px] font-black uppercase tracking-widest text-white/40 border border-white/10">
+            <div className="px-3 py-1 bg-neutral-900 rounded-md text-xs font-semibold text-white/40 border border-neutral-800">
               Local Party
             </div>
           )}
           <button
             onClick={handleExit} aria-label={isLocal ? 'Exit party' : 'Exit room (host exit closes the room)'}
             title={isLocal ? 'Exit party' : 'Exit room'}
-            className="p-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 rounded-full transition-all"
+            className="p-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 rounded-lg transition-colors"
           >
             <LogOut className="w-5 h-5" />
           </button>
@@ -774,7 +774,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
               <h2 className="text-3xl font-bold text-white">{isLocal ? 'Party Setup' : 'Lobby'}</h2>
               <p className="text-white/60">{isLocal ? 'Add players to start the circle' : gameState.players.length < 2 ? `Share code ${roomCode} — waiting for at least one more player.` : 'Everyone ready? The host can start the game.'}</p>
               {!isLocal && (
-                <button onClick={shareRoom} className="mx-auto mt-3 px-5 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all">
+                <button onClick={shareRoom} className="mx-auto mt-3 px-5 py-3 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg text-sm font-bold text-white transition-all">
                   Share room code {roomCode}
                 </button>
               )}
@@ -788,11 +788,11 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   onChange={(e) => setNewPlayerName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && addLocalPlayer()}
                   placeholder="Player Name" maxLength={40} aria-label="New player name"
-                  className="flex-1 bg-white/5 border border-white/10 rounded-2xl px-4 py-3 focus:outline-none focus:border-rose-500 transition-all"
+                  className="flex-1 bg-neutral-900 border border-neutral-800 rounded-lg px-4 py-3 focus:outline-none focus:border-rose-500 transition-all"
                 />
                 <button
                   onClick={addLocalPlayer}
-                  className="px-6 bg-rose-500 text-white font-bold rounded-2xl"
+                  className="px-6 bg-rose-500 text-white font-bold rounded-lg"
                 >
                   Add
                 </button>
@@ -800,7 +800,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
             )}
 
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-white/40 uppercase tracking-wider px-2">Players ({gameState.players.length})</h3>
+              <h3 className="text-sm font-semibold text-white/60 px-2">Players ({gameState.players.length})</h3>
               <div className="grid gap-2">
                 <AnimatePresence mode="popLayout">
                   {gameState.players.map((player) => (
@@ -809,12 +809,12 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                       initial={{ opacity: 0, x: -20 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, scale: 0.95 }}
-                      className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10"
+                      className="flex items-center justify-between p-4 bg-neutral-900 rounded-lg border border-neutral-800"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-rose-500 to-indigo-500 flex items-center justify-center text-lg" aria-hidden="true">
+                        <div className="relative w-10 h-10 rounded-full bg-rose-500 flex items-center justify-center text-lg" aria-hidden="true">
                           {player.avatar || (player.displayName || player.name)[0]}
-                          {!isLocal && <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-950 ${player.online === false ? 'bg-white/30' : 'bg-emerald-400'}`} />}
+                          {!isLocal && <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-950 ${player.online === false ? 'bg-neutral-600' : 'bg-emerald-400'}`} />}
                         </div>
                         <div>
                           <p className="text-white font-medium">{player.displayName || player.name}{player.isHost ? ' · Host' : ''}</p>
@@ -834,7 +834,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   ))}
                 </AnimatePresence>
                 {gameState.players.length === 0 && (
-                  <div className="p-8 text-center border-2 border-dashed border-white/5 rounded-3xl text-white/20">
+                  <div className="p-8 text-center border-2 border-dashed border-neutral-800 rounded-xl text-white/20">
                     No players added yet
                   </div>
                 )}
@@ -846,13 +846,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                 <button
                   onClick={startGame}
                   disabled={gameState.players.length < 2}
-                  className="w-full py-4 bg-rose-500 hover:bg-rose-600 disabled:opacity-50 disabled:hover:bg-rose-500 text-white font-bold rounded-2xl shadow-xl shadow-rose-500/20 transition-all flex items-center justify-center gap-2"
+                  className="w-full py-4 bg-rose-500 hover:bg-rose-600 disabled:opacity-50 disabled:hover:bg-rose-500 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-2"
                 >
                   <Play className="w-5 h-5 fill-current" />
                   Start Game
                 </button>
                 {gameState.players.length < 2 && (
-                  <p className="text-[10px] text-center text-white/20 uppercase tracking-widest font-bold">
+                  <p className="text-xs text-center text-white/40">
                     Need at least 2 players to start
                   </p>
                 )}
@@ -869,20 +869,20 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   <motion.div
                     animate={{ rotate: isSpinning ? 360 * 5 : 0 }}
                     transition={{ duration: isSpinning ? 3 : 0, ease: "easeOut" }}
-                    className="w-full h-full rounded-full border-8 border-white/10 flex items-center justify-center relative overflow-hidden bg-white/5"
+                    className="w-full h-full rounded-full border-8 border-neutral-800 flex items-center justify-center relative overflow-hidden bg-neutral-900"
                   >
                     <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
-                      <div className="border-r border-b border-white/10" />
-                      <div className="border-b border-white/10" />
-                      <div className="border-r border-white/10" />
+                      <div className="border-r border-b border-neutral-800" />
+                      <div className="border-b border-neutral-800" />
+                      <div className="border-r border-neutral-800" />
                       <div />
                     </div>
                     <div className="z-10 text-center">
                       <Users className="w-12 h-12 text-white/20 mx-auto mb-2" />
-                      <p className="text-white/40 font-bold uppercase tracking-widest text-xs">Spinner</p>
+                      <p className="text-white/40 font-semibold text-sm">Spinner</p>
                     </div>
                   </motion.div>
-                  <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-2 w-4 h-8 bg-rose-500 rounded-full z-20 shadow-lg" />
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-2 w-4 h-8 bg-rose-500 rounded-full z-20" />
                 </div>
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-6">
@@ -894,7 +894,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                     >
                       <Heart className="w-24 h-24 text-rose-500 fill-rose-500/20" />
                     </motion.div>
-                    <div className="absolute -top-4 -right-4 bg-rose-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow-lg">
+                    <div className="absolute -top-4 -right-4 bg-rose-500 text-white text-xs font-bold px-3 py-1 rounded-md">
                       Turn {gameState.turnIndex + 1}
                     </div>
                   </div>
@@ -915,7 +915,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                     <button
                       onClick={spin}
                       disabled={isSpinning || (!isLocal && !gameState.players.find(p => p.id === playerId)?.isHost)}
-                      className="px-8 py-4 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-2xl shadow-xl shadow-indigo-500/20 transition-all flex items-center justify-center gap-2 mx-auto"
+                      className="px-8 py-4 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-2 mx-auto"
                     >
                       <RotateCcw className={cn("w-5 h-5", isSpinning && "animate-spin")} />
                       {isSpinning ? 'Spinning...' : !isLocal && !gameState.players.find(p => p.id === playerId)?.isHost ? 'Waiting for host to pick...' : 'Pick a Player'}
@@ -929,7 +929,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                     className="space-y-6"
                   >
                     <div className="space-y-2">
-                      <p className="text-white/40 text-sm uppercase tracking-widest font-bold">Current Turn</p>
+                      <p className="text-white/50 text-sm font-semibold">Current Turn</p>
                       <h2 className="text-4xl font-black text-white tracking-tight">
                         {!gameState.currentPrompt ? (
                           isAsker ? "It's YOUR Turn to Ask!" : `${currentPlayer?.displayName || currentPlayer?.name} is Picking...`
@@ -969,7 +969,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                         <button
                           onClick={() => handleSelectType('truth')}
                           disabled={!isAsker || generatingPrompt}
-                          className="group relative overflow-hidden p-6 bg-white/5 hover:bg-white/10 disabled:opacity-50 border border-white/10 rounded-3xl transition-all text-left"
+                          className="group relative overflow-hidden p-6 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 border border-neutral-800 rounded-xl transition-all text-left"
                         >
                           <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
                             <Sparkles className="w-12 h-12 text-blue-400" />
@@ -980,7 +980,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                         <button
                           onClick={() => handleSelectType('dare')}
                           disabled={!isAsker || generatingPrompt}
-                          className="group relative overflow-hidden p-6 bg-white/5 hover:bg-white/10 disabled:opacity-50 border border-white/10 rounded-3xl transition-all text-left"
+                          className="group relative overflow-hidden p-6 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 border border-neutral-800 rounded-xl transition-all text-left"
                         >
                           <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
                             <Flame className="w-12 h-12 text-rose-400" />
@@ -994,7 +994,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                             {!customPromptMode ? (
                               <button
                                 onClick={() => setCustomPromptMode(true)}
-                                className="w-full py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest text-white/40 hover:text-white transition-all"
+                                className="w-full py-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg flex items-center justify-center gap-2 text-sm font-semibold text-white/40 hover:text-white transition-all"
                               >
                                 <PenTool className="w-4 h-4" />
                                 Write Your Own
@@ -1003,23 +1003,23 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                               <motion.div
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                className="space-y-3 p-4 bg-white/5 border border-white/10 rounded-3xl"
+                                className="space-y-3 py-4 border-y border-neutral-800"
                               >
                                 <div className="flex items-center justify-between mb-2">
-                                  <span className="text-[10px] font-black uppercase tracking-widest text-rose-500">Custom Challenge</span>
+                                  <span className="text-xs font-semibold text-rose-500">Custom Challenge</span>
                                   <button onClick={() => setCustomPromptMode(false)} className="text-white/20 hover:text-white"><X className="w-4 h-4" /></button>
                                 </div>
                                 <div className="grid grid-cols-2 gap-2" role="group" aria-label="Custom challenge type">
                                   {(['truth', 'dare'] as const).map(t => (
                                     <button key={t} type="button" aria-pressed={customPromptType === t} onClick={() => setCustomPromptType(t)}
-                                      className={`py-2 rounded-xl text-xs font-black uppercase tracking-widest border ${customPromptType === t ? 'bg-rose-500 border-rose-500 text-white' : 'bg-white/5 border-white/10 text-white/40'}`}>{t}</button>
+                                      className={`py-2 rounded-xl text-xs font-semibold border ${customPromptType === t ? 'bg-rose-500 border-rose-500 text-white' : 'bg-neutral-900 border-neutral-800 text-white/40'}`}>{t}</button>
                                   ))}
                                 </div>
                                 <textarea
                                   value={customPromptText} maxLength={500} aria-label="Custom challenge text"
                                   onChange={(e) => setCustomPromptText(e.target.value)}
                                   placeholder="Type your truth or dare here..."
-                                  className="w-full bg-black/20 border border-white/10 rounded-2xl p-4 text-sm focus:outline-none focus:border-rose-500 transition-all min-h-[100px] resize-none"
+                                  className="w-full bg-neutral-900 border border-neutral-800 rounded-lg p-4 text-sm focus:outline-none focus:border-rose-500 transition-all min-h-[100px] resize-none"
                                 />
                                 <button
                                   onClick={handleCustomPromptSubmit}
@@ -1038,7 +1038,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                       <motion.div
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="p-8 bg-white/5 border border-white/10 rounded-3xl relative overflow-hidden"
+                        className="py-6 border-y border-neutral-800 relative"
                       >
                         <div className={cn(
                           "absolute top-0 left-0 w-1 h-full",
@@ -1046,12 +1046,12 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                         )} />
                         <div className="flex items-center gap-2 mb-4">
                           <span className={cn(
-                            "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest",
+                            "px-3 py-1 rounded-md text-xs font-semibold",
                             gameState.currentPrompt.type === 'truth' ? "bg-blue-500/20 text-blue-400" : "bg-rose-500/20 text-rose-400"
                           )}>
                             {gameState.currentPrompt.type}
                           </span>
-                          <span className="text-white/20 text-[10px] font-black uppercase tracking-widest">
+                          <span className="text-white/20 text-xs font-semibold">
                             {gameState.currentPrompt.category}
                           </span>
                         </div>
@@ -1063,7 +1063,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                         {(!isAnswerer || hasResponded) && (
                           <div className="mt-8 space-y-6">
                             <div className="space-y-4">
-                              <label className="text-[10px] font-black uppercase tracking-widest text-white/40 block">
+                              <label className="text-xs font-semibold text-white/40 block">
                                 Responses
                               </label>
                               {Object.keys(gameState.responses || {}).length > 0 ? (
@@ -1081,13 +1081,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                         </div>
                                         <div className="space-y-3 pl-8">
                                           {r.text && (
-                                            <div className="p-4 bg-white/5 border border-white/10 rounded-2xl text-white italic leading-relaxed">
+                                            <div className="py-3 text-white italic leading-relaxed">
                                               "{r.text}"
                                             </div>
                                           )}
                                           {r.image && (
-                                            <div className="rounded-2xl overflow-hidden border border-white/10 aspect-video bg-black/20">
-                                              <img src={r.image} alt="Response" className="w-full h-full object-cover" />
+                                            <div className="rounded-lg overflow-hidden border border-neutral-800 aspect-video bg-neutral-900">
+                                              <img src={r.image} alt="Response" className="w-full h-full object-contain bg-neutral-900" />
                                             </div>
                                           )}
                                         </div>
@@ -1108,7 +1108,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                                 initial={{ scale: 0, y: 10 }}
                                                 animate={{ scale: 1, y: 0 }}
                                                 exit={{ scale: 0, opacity: 0 }}
-                                                className="px-3 py-1 bg-white/5 border border-white/10 rounded-full flex items-center gap-2"
+                                                className="px-3 py-1 bg-neutral-900 border border-neutral-800 rounded-md flex items-center gap-2"
                                               >
                                                 <motion.span 
                                                   animate={{ scale: [1, 1.5, 1] }}
@@ -1129,7 +1129,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                           <button
                                             key={r.emoji}
                                             onClick={() => handleReaction(r.emoji)} aria-label={`React ${r.label}`} aria-pressed={gameState.reactions?.[effectivePlayerId || ''] === r.emoji}
-                                            className="w-10 h-10 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full flex items-center justify-center transition-all active:scale-90"
+                                            className="w-10 h-10 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-full flex items-center justify-center transition-all"
                                           >
                                             {r.emoji}
                                           </button>
@@ -1139,7 +1139,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                   )}
                                 </div>
                               ) : (
-                                <div className="p-4 bg-white/5 border border-dashed border-white/10 rounded-2xl text-white/20 text-sm italic">
+                                <div className="p-4 bg-neutral-900 border border-dashed border-neutral-800 rounded-lg text-white/20 text-sm italic">
                                   Waiting for others to reply...
                                 </div>
                               )}
@@ -1161,13 +1161,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                                 }
                                 handleNextTurn();
                               }}
-                              className="flex-1 py-4 bg-white text-black font-bold rounded-2xl hover:bg-white/90 transition-all"
+                              className="flex-1 py-4 bg-white text-black font-bold rounded-lg hover:bg-neutral-200 transition-all"
                             >
                               {allResponded ? "Next Turn" : "Done!"}
                             </button>
                             <button
                               onClick={handleNextTurn}
-                              className="px-6 py-4 bg-white/5 hover:bg-white/10 text-white/60 font-bold rounded-2xl transition-all"
+                              className="px-6 py-4 bg-neutral-900 hover:bg-neutral-800 text-white/60 font-bold rounded-lg transition-all"
                             >
                               Skip
                             </button>
@@ -1183,12 +1183,12 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
             {gameState.history && gameState.history.length > 0 && (
               <div className="space-y-3 mt-4">
                 <div className="flex items-center justify-between px-2">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-white/20">Recent Rounds</span>
-                  <button onClick={() => setShowHistory(true)} className="text-[10px] font-black uppercase tracking-widest text-rose-500 hover:text-rose-400 transition-colors">View All</button>
+                  <span className="text-xs font-semibold text-white/20">Recent Rounds</span>
+                  <button onClick={() => setShowHistory(true)} className="text-xs font-semibold text-rose-500 hover:text-rose-400 transition-colors">View All</button>
                 </div>
                 <div className="grid gap-2">
                   {gameState.history.slice(0, 2).map((round, i) => (
-                    <div key={i} className="p-3 bg-white/5 border border-white/5 rounded-2xl flex items-center gap-3 group hover:bg-white/10 transition-all cursor-pointer" onClick={() => setShowHistory(true)}>
+                    <div key={i} className="p-3 bg-neutral-900 border border-neutral-800 rounded-lg flex items-center gap-3 group hover:bg-neutral-800 transition-all cursor-pointer" onClick={() => setShowHistory(true)}>
                       <div className={cn(
                         "w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0",
                         round.prompt.type === 'truth' ? "bg-indigo-500/20 text-indigo-400" : "bg-rose-500/20 text-rose-400"
@@ -1197,7 +1197,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-white/80 truncate">{round.prompt.text}</p>
-                        <p className="text-[10px] text-white/40 uppercase tracking-widest">{Object.keys(round.responses).length} responses</p>
+                        <p className="text-xs text-white/50">{Object.keys(round.responses).length} responses</p>
                       </div>
                       <ChevronRight className="w-4 h-4 text-white/10 group-hover:text-white/40 transition-colors" />
                     </div>
@@ -1210,7 +1210,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       </main>
 
       {/* Footer / Players List */}
-      <footer className="p-4 bg-black/90 border-t border-white/10">
+      <footer className="p-4 bg-neutral-950 border-t border-neutral-800">
         <div className="flex items-center gap-3 overflow-x-auto pb-2 no-scrollbar">
             {gameState.players.map((player) => (
             <div
@@ -1221,26 +1221,26 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                 }
               }}
               className={cn(
-                "flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-full border transition-all",
+                "flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-md border transition-all",
                 gameState.currentPlayerId === player.id
                   ? "bg-rose-500/20 border-rose-500 text-rose-400"
                   : gameState.targetPlayerId === player.id
                     ? "bg-indigo-500/20 border-indigo-500 text-indigo-400"
-                    : "bg-white/5 border-white/10 text-white/40",
-                isAsker && gameState.mode === 'one-on-one' && !gameState.currentPrompt && player.id !== effectivePlayerId && "cursor-pointer hover:bg-white/10"
+                    : "bg-neutral-900 border-neutral-800 text-white/40",
+                isAsker && gameState.mode === 'one-on-one' && !gameState.currentPrompt && player.id !== effectivePlayerId && "cursor-pointer hover:bg-neutral-800"
               )}
             >
               <div className={cn(
                 "w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold",
                 gameState.currentPlayerId === player.id ? "bg-rose-500 text-white" : 
-                gameState.targetPlayerId === player.id ? "bg-indigo-500 text-white" : "bg-white/10"
+                gameState.targetPlayerId === player.id ? "bg-indigo-500 text-white" : "bg-neutral-800"
               )}>
                 {player.avatar || (player.displayName || player.name)[0]}
               </div>
               <div className="flex flex-col">
                 <span className="text-xs font-medium whitespace-nowrap leading-none">{player.displayName || player.name}</span>
-                {gameState.currentPlayerId === player.id && <span className="text-[8px] font-black uppercase tracking-tighter opacity-60">Asker</span>}
-                {gameState.targetPlayerId === player.id && <span className="text-[8px] font-black uppercase tracking-tighter opacity-60">Target</span>}
+                {gameState.currentPlayerId === player.id && <span className="text-[10px] font-semibold opacity-70">Asker</span>}
+                {gameState.targetPlayerId === player.id && <span className="text-[10px] font-semibold opacity-70">Target</span>}
               </div>
             </div>
           ))}
@@ -1250,7 +1250,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       {/* Local Mode Player Switcher */}
       {isLocal && gameState.status === 'playing' && (
         <div className="fixed bottom-24 left-4 right-4 sm:right-auto z-[120] flex flex-col gap-2">
-          <p className="text-[10px] font-black uppercase tracking-widest text-white/40 px-2">Playing As</p>
+          <p className="text-xs font-semibold text-white/40 px-2">Playing As</p>
           <div className="flex flex-wrap gap-2">
             {gameState.players.map(p => (
               <button
@@ -1259,8 +1259,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                 className={cn(
                   "px-4 py-2 rounded-xl text-xs font-bold transition-all border",
                   activeLocalPlayerId === p.id 
-                    ? "bg-rose-500 border-rose-400 text-white shadow-lg shadow-rose-500/20" 
-                    : "bg-white/5 border-white/10 text-white/40 hover:bg-white/10"
+                    ? "bg-rose-500 border-rose-400 text-white" 
+                    : "bg-neutral-900 border-neutral-800 text-white/40 hover:bg-neutral-800"
                 )}
               >
                 {p.name}
@@ -1277,13 +1277,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-black/95"
+            className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-black/80"
           >
             <motion.div
               initial={{ scale: 0.9, y: 20, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
               exit={{ scale: 0.9, y: 20, opacity: 0 }}
-              className="w-full max-w-lg bg-neutral-900 border border-white/10 rounded-[3rem] p-8 shadow-2xl relative overflow-hidden"
+              className="w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl p-8 relative overflow-hidden"
             >
               <div className={cn(
                 "absolute top-0 left-0 w-full h-2",
@@ -1293,21 +1293,21 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-2">
                   <span className={cn(
-                    "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest",
+                    "px-3 py-1 rounded-md text-xs font-semibold",
                     gameState.currentPrompt.type === 'truth' ? "bg-blue-500/20 text-blue-400" : "bg-rose-500/20 text-rose-400"
                   )}>
                     {gameState.currentPrompt.type}
                   </span>
-                  <span className="text-white/20 text-[10px] font-black uppercase tracking-widest">
+                  <span className="text-white/20 text-xs font-semibold">
                     {gameState.currentPrompt.category}
                   </span>
                 </div>
-                <div className="w-10 h-10 bg-white/5 rounded-full flex items-center justify-center">
+                <div className="w-10 h-10 bg-neutral-900 rounded-full flex items-center justify-center">
                   <Flame className="w-5 h-5 text-rose-500" />
                 </div>
               </div>
 
-              <h3 className="text-xl font-bold text-white/40 mb-2 uppercase tracking-widest text-sm">
+              <h3 className="text-sm font-semibold text-white/60 mb-2">
                 🔔 {currentPlayer?.displayName || currentPlayer?.name} chose {gameState.currentPrompt.type.toUpperCase()}
               </h3>
               <p className="text-3xl font-black text-white leading-tight mb-8">
@@ -1317,22 +1317,22 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
               <div className="space-y-4">
                 {gameState.currentPrompt.type === 'truth' ? (
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-white/40 block">Your Reply</label>
+                    <label className="text-xs font-semibold text-white/40 block">Your Reply</label>
                     <textarea
                       value={responseInput}
                       onChange={(e) => setResponseInput(e.target.value)}
                       placeholder="Type your answer..."
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-white focus:outline-none focus:border-rose-500 transition-all min-h-[120px] resize-none text-lg"
+                      className="w-full bg-neutral-900 border border-neutral-800 rounded-lg p-4 text-white focus:outline-none focus:border-rose-500 transition-all min-h-[120px] resize-none text-lg"
                     />
                   </div>
                 ) : (
-                  <div className="p-6 bg-white/5 border border-white/10 rounded-2xl text-center">
+                  <div className="p-6 bg-neutral-900 border border-neutral-800 rounded-lg text-center">
                     <p className="text-white/60 text-sm mb-4 italic">Complete the dare and upload proof if you want!</p>
                   </div>
                 )}
                 
                 <div className="flex items-center gap-3">
-                  <label className="flex-1 flex items-center justify-center gap-2 py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl cursor-pointer transition-all">
+                  <label className="flex-1 flex items-center justify-center gap-2 py-4 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg cursor-pointer transition-all">
                     <Camera className="w-5 h-5 text-rose-400" />
                     <span className="text-sm font-bold text-white/60">
                       {responseImage ? 'Change Photo' : 'Add Photo'}
@@ -1347,7 +1347,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   {responseImage && (
                     <button 
                       onClick={() => setResponseImage(null)}
-                      className="p-4 bg-rose-500/10 text-rose-500 rounded-2xl"
+                      className="p-4 bg-rose-500/10 text-rose-500 rounded-lg"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -1355,8 +1355,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                 </div>
 
                 {responseImage && (
-                  <div className="relative rounded-2xl overflow-hidden border border-white/10 aspect-video bg-black/20">
-                    <img src={responseImage} alt="Response" className="w-full h-full object-cover" />
+                  <div className="relative rounded-lg overflow-hidden border border-neutral-800 aspect-video bg-neutral-900">
+                    <img src={responseImage} alt="Response" className="w-full h-full object-contain bg-neutral-900" />
                   </div>
                 )}
 
@@ -1364,13 +1364,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                   <button
                     onClick={submitResponse}
                     disabled={gameState.currentPrompt.type === 'truth' && !responseInput.trim() && !responseImage}
-                    className="col-span-2 py-5 bg-rose-500 hover:bg-rose-600 disabled:opacity-50 text-white font-black rounded-2xl transition-all text-lg shadow-xl shadow-rose-500/20"
+                    className="col-span-2 py-5 bg-rose-500 hover:bg-rose-600 disabled:opacity-50 text-white font-black rounded-lg transition-all text-lg"
                   >
                     {gameState.currentPrompt.type === 'truth' ? 'Submit Response' : 'Done!'}
                   </button>
                   <button
                     onClick={skipResponse}
-                    className="col-span-2 py-3 bg-white/5 hover:bg-white/10 text-white/40 font-bold rounded-2xl transition-all text-sm"
+                    className="col-span-2 py-3 bg-neutral-900 hover:bg-neutral-800 text-white/40 font-bold rounded-lg transition-all text-sm"
                   >
                     Skip this {gameState.currentPrompt.type === 'dare' ? 'Dare' : 'Truth'}
                   </button>
@@ -1384,7 +1384,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="absolute inset-0 z-[120] bg-black/95 flex items-center justify-center p-8 rounded-[3rem]"
+                    className="absolute inset-0 z-[120] bg-black/80 flex items-center justify-center p-8 rounded-xl"
                   >
                     <motion.div
                       initial={{ scale: 0.9, opacity: 0 }}
@@ -1392,7 +1392,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                       exit={{ scale: 0.9, opacity: 0 }}
                       className="text-center space-y-6"
                     >
-                      <div className="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center mx-auto shadow-lg shadow-rose-500/20">
+                      <div className="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center mx-auto">
                         <Flame className="w-8 h-8 text-white" />
                       </div>
                       <div>
@@ -1402,13 +1402,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                       <div className="grid grid-cols-2 gap-3">
                         <button
                           onClick={() => setShowDareConfirmation(false)}
-                          className="py-4 bg-white/5 hover:bg-white/10 text-white/60 font-bold rounded-2xl transition-all"
+                          className="py-4 bg-neutral-900 hover:bg-neutral-800 text-white/60 font-bold rounded-lg transition-all"
                         >
                           Cancel
                         </button>
                         <button
                           onClick={submitResponse}
-                          className="py-4 bg-rose-500 hover:bg-rose-600 text-white font-black rounded-2xl transition-all shadow-lg shadow-rose-500/20"
+                          className="py-4 bg-rose-500 hover:bg-rose-600 text-white font-black rounded-lg transition-all"
                         >
                           Confirm
                         </button>

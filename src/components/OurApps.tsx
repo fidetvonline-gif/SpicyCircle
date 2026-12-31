@@ -20,7 +20,7 @@ export default function OurApps() {
     <nav aria-label="Our Apps" className="mt-4 flex flex-col items-center gap-2">
       <a
         href="https://fidetv.online/apps"
-        className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-white/35 transition-colors hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded-full px-2 py-1"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/40 transition-colors hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded-md px-2 py-1"
       >
         <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
         Our Apps
@@ -32,7 +32,7 @@ export default function OurApps() {
             <a
               href={app.href}
               aria-current={'current' in app && app.current ? 'page' : undefined}
-              className={`px-1.5 py-0.5 text-[11px] font-medium rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
+              className={`px-1.5 py-0.5 text-[11px] font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
                 'current' in app && app.current
                   ? 'text-rose-400'
                   : 'text-white/35 hover:text-white/80'

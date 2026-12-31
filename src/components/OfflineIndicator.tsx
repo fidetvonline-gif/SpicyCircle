@@ -35,7 +35,7 @@ export default function OfflineIndicator() {
         initial={{ opacity: 0, y: 50, scale: 0.9 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 50, scale: 0.9 }}
-        className="fixed bottom-6 left-6 z-[300] flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border border-white/10 bg-neutral-900/90 backdrop-blur-md text-white"
+        className="fixed bottom-6 left-6 z-[300] flex items-center gap-3 px-4 py-3 rounded-lg border border-neutral-800 bg-neutral-900 text-white"
       >
         {!isOnline ? (
           <>

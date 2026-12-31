@@ -93,33 +93,32 @@ export default function App() {
   if (!session) {
     return (
       <div className="min-h-screen bg-neutral-950 text-white flex flex-col items-center justify-center p-6 text-center">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-rose-500/10 via-transparent to-transparent" />
         
         <InstallPrompt />
 
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="z-10 max-w-sm"
+          className="z-10 w-full max-w-sm"
         >
-          <div className="w-24 h-24 bg-rose-500 rounded-[2rem] flex items-center justify-center shadow-2xl shadow-rose-500/40 mx-auto mb-8 rotate-6">
-            <Flame className="w-14 h-14 text-white" />
+          <div className="w-14 h-14 bg-rose-500 rounded-lg flex items-center justify-center mx-auto mb-5">
+            <Flame className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-6xl font-black tracking-tighter mb-4">SpicyCircle</h1>
+          <h1 className="text-4xl font-bold tracking-tight mb-3">SpicyCircle</h1>
           {notice && (
-            <div role="status" className="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-emerald-300 text-sm font-medium">{notice}</div>
+            <div role="status" className="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-300 text-sm font-medium">{notice}</div>
           )}
           {connectionError && (
-            <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-500 text-sm font-medium">
+            <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-500 text-sm font-medium">
               Online rooms are unavailable right now. Local Party still works.
             </div>
           )}
-          <p className="text-white/40 text-lg mb-8 leading-relaxed">
+          <p className="text-white/50 mb-6 leading-relaxed">
             Bold, spicy, and deep conversations for friends and couples.
           </p>
 
           <div className="mb-6 space-y-2">
-            <label htmlFor="display-name" className="text-[10px] font-black uppercase tracking-widest text-white/40 block text-left px-2">Your Display Name</label>
+            <label htmlFor="display-name" className="text-xs font-semibold text-white/40 block text-left px-2">Your Display Name</label>
             <input
               id="display-name"
               type="text"
@@ -129,30 +128,30 @@ export default function App() {
               onChange={(e) => setDisplayName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') void handleLogin(); }}
               placeholder="Enter your name..."
-              className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white text-center font-bold focus:outline-none focus:border-rose-500 transition-all"
+              className="w-full bg-neutral-900 border border-neutral-800 rounded-lg p-5 text-white text-center font-bold focus:outline-none focus:border-rose-500 transition-all"
             />
-            <span className="text-[10px] font-black uppercase tracking-widest text-white/40 block text-left px-2 pt-2">Your Avatar</span>
+            <span className="text-xs font-semibold text-white/40 block text-left px-2 pt-2">Your Avatar</span>
             <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Choose your avatar">
               {AVATARS.map((a) => (
                 <button key={a} type="button" aria-label={`Avatar ${a}`} aria-pressed={avatar === a}
                   onClick={() => setAvatar(a)}
-                  className={`w-11 h-11 rounded-2xl text-xl border transition-all ${avatar === a ? 'bg-rose-500/20 border-rose-500' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}>{a}</button>
+                  className={`w-11 h-11 rounded-lg text-xl border transition-all ${avatar === a ? 'bg-rose-500/20 border-rose-500' : 'bg-neutral-900 border-neutral-800 hover:bg-neutral-800'}`}>{a}</button>
               ))}
             </div>
           </div>
           
           <button
             onClick={handleLogin}
-            className="w-full py-5 bg-white text-black font-black text-xl rounded-3xl shadow-xl hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3"
+            className="w-full py-4 bg-white text-black font-bold text-lg rounded-lg transition-colors flex items-center justify-center gap-3"
           >
             <LogIn className="w-6 h-6" />
             Enter the Circle
           </button>
           
-          <p className="mt-8 text-[10px] text-white/20 uppercase tracking-[0.2em] font-bold">
+          <p className="mt-6 text-xs text-white/40 font-medium">
             By entering, you confirm you are 18+
           </p>
-          <p className="mt-2 text-[10px] text-white/10 uppercase tracking-widest font-medium">
+          <p className="mt-1 text-xs text-white/30">
             Made by Fidetvmedia Studio
           </p>
           <OurApps />
@@ -195,7 +194,7 @@ export default function App() {
             exit={{ opacity: 0 }}
             className="h-full"
           >
-            {notice && <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[250] max-w-sm w-[calc(100%-2rem)] p-4 bg-emerald-500/15 border border-emerald-500/30 rounded-2xl text-emerald-200 text-sm font-medium text-center">{notice}</div>}
+            {notice && <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[250] max-w-sm w-[calc(100%-2rem)] p-4 bg-emerald-500/15 border border-emerald-500/30 rounded-lg text-emerald-200 text-sm font-medium text-center">{notice}</div>}
             <JoinCreate
               playerName={displayName || session.name || `Player ${session.id.slice(0, 4)}`}
               playerAvatar={avatar}
