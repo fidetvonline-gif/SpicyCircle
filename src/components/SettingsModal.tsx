@@ -15,6 +15,7 @@ interface SettingsModalProps {
   setIntimacyLevel?: (level: IntimacyLevel) => void;
   categories?: Category[];
   setCategories?: (categories: Category[]) => void;
+  onUpdateRoomSettings?: (level: IntimacyLevel, categories: Category[]) => void;
   isPremium: boolean;
   onSpicyAttempt: () => void;
 }
@@ -44,6 +45,7 @@ export default function SettingsModal({
   setIntimacyLevel,
   categories,
   setCategories,
+  onUpdateRoomSettings,
   isPremium,
   onSpicyAttempt
 }: SettingsModalProps) {
@@ -54,11 +56,11 @@ export default function SettingsModal({
       onSpicyAttempt();
       return;
     }
-    setIntimacyLevel?.(level);
-    if (level === 1 && categories?.includes('spicy') && setCategories) {
-      const next = categories.filter(c => c !== 'spicy');
-      setCategories(next.length ? next : ['funny']);
-    }
+    const next = level === 1 && categories?.includes('spicy')
+      ? (categories.filter(c => c !== 'spicy').length ? categories.filter(c => c !== 'spicy') : ['funny'] as Category[])
+      : (categories || []);
+    if (onUpdateRoomSettings) onUpdateRoomSettings(level, next);
+    else { setIntimacyLevel?.(level); if (level === 1) setCategories?.(next); }
   };
 
   const toggleCategory = (catId: Category, isLocked: boolean) => {
@@ -68,10 +70,16 @@ export default function SettingsModal({
     }
     if (!categories || !setCategories) return;
     if (categories.includes(catId)) {
-      if (categories.length > 1) setCategories(categories.filter(c => c !== catId));
+      if (categories.length > 1) {
+        const next = categories.filter(c => c !== catId);
+        if (onUpdateRoomSettings && intimacyLevel) onUpdateRoomSettings(intimacyLevel, next);
+        else setCategories(next);
+      }
     } else {
-      if (catId === 'spicy' && intimacyLevel === 1) setIntimacyLevel?.(2);
-      setCategories([...categories, catId]);
+      const next = [...categories, catId];
+      const level = catId === 'spicy' && intimacyLevel === 1 ? 2 : (intimacyLevel || 1);
+      if (onUpdateRoomSettings) onUpdateRoomSettings(level as IntimacyLevel, next);
+      else { if (level !== intimacyLevel) setIntimacyLevel?.(level as IntimacyLevel); setCategories(next); }
     }
   };
 

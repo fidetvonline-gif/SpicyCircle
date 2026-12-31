@@ -52,14 +52,17 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   const [activeLocalPlayerId, setActiveLocalPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showDareConfirmation, setShowDareConfirmation] = useState(false);
-  const [isPremium, setIsPremium] = useState(() => {
-    return localStorage.getItem('spicy_pass_unlocked') === 'true';
-  });
+  // Premium has no server verification yet; never trust a local flag.
+  const [isPremium] = useState(false);
   const [showSpicyPass, setShowSpicyPass] = useState(false);
   const gameStateRef = useRef<GameState | null>(null);
   const versionRef = useRef(0);
   const typingRef = useRef(false);
   const playSoundRef = useRef<(sound: keyof typeof sounds) => void>(() => {});
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  // Stable refs so the room-init effect never re-runs on re-renders.
+  const onExitRef = useRef(onExit); onExitRef.current = onExit;
+  const initRef = useRef({ localSettings, playerName, playerAvatar });
 
   useEffect(() => {
     const typing = responseInput.length > 0;
@@ -69,7 +72,6 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
   const [remoteTyping, setRemoteTyping] = useState<{ [id: string]: boolean }>({});
 
-  useEffect(() => { setIsPremium(localStorage.getItem('spicy_pass_unlocked') === 'true'); }, []);
 
   useEffect(() => {
     setResponseInput('');
@@ -101,13 +103,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
           roomId,
           roomCode,
           isLocal: true,
-          mode: localSettings?.mode || 'group',
-          intimacyLevel: localSettings?.intimacyLevel || 1,
-          categories: localSettings?.categories || ['funny', 'embarrassing'],
+          mode: initRef.current.localSettings?.mode || 'group',
+          intimacyLevel: initRef.current.localSettings?.intimacyLevel || 1,
+          categories: initRef.current.localSettings?.categories || ['funny', 'embarrassing'],
           players: [{
-            id: 'local-host', name: localSettings?.hostName || playerName,
-            displayName: localSettings?.hostName || playerName, isHost: true,
-            joinedAt: new Date().toISOString(), avatar: localSettings?.hostAvatar || playerAvatar, online: true,
+            id: 'local-host', name: initRef.current.localSettings?.hostName || initRef.current.playerName,
+            displayName: initRef.current.localSettings?.hostName || initRef.current.playerName, isHost: true,
+            joinedAt: new Date().toISOString(), avatar: initRef.current.localSettings?.hostAvatar || initRef.current.playerAvatar, online: true,
           }],
           status: 'waiting',
           currentPlayerId: null,
@@ -142,21 +144,21 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     const initRoom = async () => {
       try {
         const snap = roomCode && roomCode !== 'LOCAL'
-          ? await joinOnlineRoom(roomCode, playerName, playerAvatar)
-          : await pollRoom(roomId, false, playerName, playerAvatar);
+          ? await joinOnlineRoom(roomCode, initRef.current.playerName, initRef.current.playerAvatar)
+          : await pollRoom(roomId, false, initRef.current.playerName, initRef.current.playerAvatar);
         if (ignore) return;
         versionRef.current = 0;
         applySnapshot(snap);
         setLoading(false);
         pollTimer = setInterval(async () => {
           try {
-            applySnapshot(await pollRoom(roomId, typingRef.current, playerName, playerAvatar));
+            applySnapshot(await pollRoom(roomId, typingRef.current, initRef.current.playerName, initRef.current.playerAvatar));
           } catch (err: any) {
             if (err?.status === 410) {
               // Host exited or the room timed out: closed for good.
               if (pollTimer) clearInterval(pollTimer);
               setError(err?.message || 'This room is closed. Returning to lobby...');
-              setTimeout(() => onExit(), 3000);
+              setTimeout(() => onExitRef.current(), 3000);
             }
             /* other errors: keep playing; next poll retries */
           }
@@ -166,7 +168,7 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         console.error('Room initialization error:', err);
         setError(err?.message || 'Could not join this room. Returning to lobby...');
         setLoading(false);
-        setTimeout(() => onExit(), 3000);
+        setTimeout(() => onExitRef.current(), 3000);
       }
     };
 
@@ -176,10 +178,11 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
       ignore = true;
       if (pollTimer) clearInterval(pollTimer);
     };
-  }, [roomId, roomCode, playerId, onExit, isLocal, localSettings, playerName]);
+  }, [roomId, roomCode, playerId, isLocal]);
 
   const exitedRef = useRef(false);
-  const handleExit = () => {
+  const handleExit = () => setShowExitConfirm(true);
+  const confirmExit = () => {
     if (!isLocal && !exitedRef.current) {
       exitedRef.current = true;
       // Only this deliberate Exit action leaves the room; host exit closes
@@ -235,6 +238,13 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     
   };
 
+  const handleUpdateRoomSettings = (level: IntimateId, cats: Category[]) => {
+    if (!gameState) return;
+    const isHost = gameState.players.find(p => p.id === effectivePlayerId)?.isHost;
+    if (!isHost && !isLocal) return;
+    updateGameState({ ...gameState, intimacyLevel: level as any, categories: cats });
+  };
+
   const switchLocalPlayer = (id: string) => {
     setActiveLocalPlayerId(id);
     setResponseInput('');
@@ -270,10 +280,15 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
 
   const removeLocalPlayer = (id: string) => {
     if (!gameState) return;
-    updateGameState({
-      ...gameState,
-      players: gameState.players.filter(p => p.id !== id)
-    });
+    const target = gameState.players.find(p => p.id === id);
+    if (!target || target.isHost) { setError('The host cannot be removed.'); return; }
+    if (gameState.players.length <= 2) { setError('Keep at least 2 players in the circle.'); return; }
+    if (id === gameState.currentPlayerId || id === gameState.targetPlayerId) {
+      setError('That player is in the current turn — finish the turn first.'); return;
+    }
+    setError(null);
+    updateGameState({ ...gameState, players: gameState.players.filter(p => p.id !== id) });
+    if (activeLocalPlayerId === id) setActiveLocalPlayerId(gameState.players.find(p => p.id !== id)?.id || null);
   };
 
   const copyRoomCode = async () => {
@@ -289,8 +304,9 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
   const shareRoom = async () => {
     const text = `Join my SpicyCircle room with code ${roomCode}`;
     try {
-      if (navigator.share) await navigator.share({ title: 'SpicyCircle', text, url: window.location.origin });
-      else await copyRoomCode();
+      const url = `${window.location.origin}/?room=${encodeURIComponent(roomCode)}`;
+      if (navigator.share) await navigator.share({ title: 'SpicyCircle', text, url });
+      else { await navigator.clipboard.writeText(url); setCopying(true); setTimeout(() => setCopying(false), 2000); }
     } catch { /* user cancelled share sheet */ }
   };
 
@@ -298,14 +314,12 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
     if (!gameState || gameState.players.length < 2) return;
     if (gameState.mode === 'one-on-one' && gameState.players.length !== 2) { setError('1-on-1 needs exactly two players.'); return; }
     playSound('start');
-    const firstPlayer = gameState.players[0];
-    const targetPlayer = gameState.players[1];
-    updateGameState({ 
-      ...gameState, 
-      status: 'playing',
-      currentPlayerId: firstPlayer.id,
-      targetPlayerId: targetPlayer.id
-    });
+    if (gameState.mode === 'group') {
+      // Consistent with later rounds: spin picks the asker every round.
+      updateGameState({ ...gameState, status: 'playing', currentPlayerId: null, targetPlayerId: null, currentPrompt: null, turnIndex: 0 });
+    } else {
+      updateGameState({ ...gameState, status: 'playing', currentPlayerId: gameState.players[0].id, targetPlayerId: gameState.players[1].id, turnIndex: 0 });
+    }
   };
 
   const spin = () => {
@@ -388,7 +402,8 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         currentPrompt: null,
         responses: {},
         reactions: {},
-        history: newHistory
+        history: newHistory,
+        turnIndex: currentGameState.turnIndex + 1
       });
     }
   };
@@ -653,10 +668,27 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
         setIntimacyLevel={handleUpdateIntimacy}
         categories={gameState.categories}
         setCategories={handleUpdateCategories}
+        onUpdateRoomSettings={handleUpdateRoomSettings}
         isPremium={isPremium}
         onSpicyAttempt={() => setShowSpicyPass(true)}
       />
       
+      {showExitConfirm && (
+        <div className="fixed inset-0 z-[210] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Confirm exit">
+          <div className="absolute inset-0 bg-black/90" onClick={() => setShowExitConfirm(false)} />
+          <div className="relative w-full max-w-sm bg-neutral-900 border border-white/10 rounded-[2rem] p-6 text-center">
+            <h2 className="text-xl font-black text-white mb-2">Leave {isLocal ? 'this party' : 'this room'}?</h2>
+            <p className="text-white/50 text-sm mb-6">{!isLocal && gameState.players.find(p => p.id === playerId)?.isHost
+              ? 'You are the host — exiting closes this room permanently for everyone. It cannot be reopened.'
+              : isLocal ? 'This local party will end on this device.' : 'You can rejoin later with the room code while the room is open.'}</p>
+            <div className="flex gap-3">
+              <button onClick={() => setShowExitConfirm(false)} className="flex-1 py-3 bg-white/5 text-white font-bold rounded-2xl">Stay</button>
+              <button onClick={confirmExit} className="flex-1 py-3 bg-rose-500 text-white font-bold rounded-2xl">Exit</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <AnimatePresence>
         {error && (
           <motion.div
@@ -789,9 +821,9 @@ export default function GameRoom({ roomId, roomCode, isLocal, localSettings, pla
                           {!isLocal && <p className="text-xs text-white/40">{player.online === false ? 'Away — refresh or rejoin with the code' : 'Online'}</p>}
                         </div>
                       </div>
-                      {isLocal && (
+                      {isLocal && !player.isHost && gameState.players.length > 2 && (
                         <button
-                          onClick={() => removeLocalPlayer(player.id)}
+                          onClick={() => removeLocalPlayer(player.id)} aria-label={`Remove ${player.displayName || player.name}`}
                           className="text-white/20 hover:text-rose-500 transition-colors"
                         >
                           Remove

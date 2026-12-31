@@ -1,6 +1,5 @@
 import { GameMode, IntimacyLevel, Category, Prompt } from "../types/game";
 import { getFilteredPrompts } from "./prompts";
-import { requestCustomPrompt } from "./api";
 
 /**
  * Static prompts first for instant/offline play; custom prompts come from the
@@ -19,14 +18,10 @@ export async function generatePrompt(
     id: 'static-' + Math.random().toString(36).slice(2, 11),
   });
 
-  // Mostly static for speed/variety; sometimes ask the server for a custom one.
-  if (staticMatches.length > 0 && Math.random() < 0.7) {
-    return pickStatic(staticMatches);
-  }
-
-  try {
-    return await requestCustomPrompt({ mode, intimacyLevel, categories, type, excludeTexts });
-  } catch {
+  // Custom-prompt API is unavailable (no Gemini secret), so never call it:
+  // that only added delay before the static fallback.
+  if (staticMatches.length > 0) return pickStatic(staticMatches);
+  {
     // Relax in order, always keeping the requested Truth/Dare type:
     // same categories ignoring repeats, then any category at this level,
     // then any prompt of this type for the mode.

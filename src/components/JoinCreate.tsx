@@ -17,14 +17,15 @@ interface JoinCreateProps {
 }
 
 export default function JoinCreate({ playerName, playerAvatar, onAvatarChange, onJoin, onCreate }: JoinCreateProps) {
-  const [view, setView] = useState<'initial' | 'create' | 'join'>('initial');
+  const sharedCode = (new URLSearchParams(window.location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const [view, setView] = useState<'initial' | 'create' | 'join'>(sharedCode.length === 6 ? 'join' : 'initial');
   const [localPlayerName, setLocalPlayerName] = useState(playerName);
-  const [roomCode, setRoomCode] = useState('');
+  const [roomCode, setRoomCode] = useState(sharedCode);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showPass, setShowPass] = useState(false);
-  const isPremium = localStorage.getItem('spicy_pass_unlocked') === 'true';
+  const isPremium = false; // no server-verified premium yet
 
   // Create Settings
   const [isLocal, setIsLocal] = useState(false);
@@ -152,6 +153,14 @@ export default function JoinCreate({ playerName, playerAvatar, onAvatarChange, o
               className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-rose-500 transition-all pl-12"
             />
             <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/20" />
+          </div>
+          <span className="text-[10px] font-black uppercase tracking-widest text-white/40 block text-left px-2 pt-2">Your Avatar</span>
+          <div className="flex flex-wrap gap-2 px-1" role="group" aria-label="Choose your avatar">
+            {AVATARS.map((a) => (
+              <button key={a} type="button" aria-label={`Avatar ${a}`} aria-pressed={playerAvatar === a}
+                onClick={() => onAvatarChange(a)}
+                className={`w-11 h-11 rounded-2xl text-xl border transition-all ${playerAvatar === a ? 'bg-rose-500/20 border-rose-500' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}>{a}</button>
+            ))}
           </div>
         </div>
 

@@ -115,11 +115,11 @@ export default function SpicyPassModal({ isOpen, onClose }: SpicyPassModalProps)
                   loading ? "bg-neutral-800 text-white/50" : "bg-white hover:bg-rose-500 hover:text-white"
                 )}
               >
-                <span>{loading ? 'Redirecting to Stripe...' : 'Unlock All for $1.00'}</span>
+                <span>{loading ? 'Checking checkout...' : 'Check if Spicy Pass is available'}</span>
                 {!loading && <Zap className="w-4 h-4 fill-current" />}
               </button>
               <p className="text-[10px] text-center text-white/20 px-8">
-                Secure checkout via Stripe. One-time purchase. Unlocks on this device/browser.
+                Spicy Pass unlocks only after a server-verified payment. If checkout is not available yet, no payment is taken and premium stays locked.
               </p>
             </div>
           </div>

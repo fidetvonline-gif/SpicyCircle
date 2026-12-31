@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AVATARS, enterAsGuest, loadGuest, type Guest } from './lib/api';
 import JoinCreate from './components/JoinCreate';
 import GameRoom from './components/GameRoom';
@@ -29,9 +29,12 @@ export default function App() {
   useEffect(() => {
     setLoading(false);
     const payment = new URLSearchParams(window.location.search).get('payment');
+    // No server-verified payment exists yet (Stripe unset), so a
+    // ?payment=success link must never unlock premium. Clear any
+    // previously faked local unlock too.
+    localStorage.removeItem('spicy_pass_unlocked');
     if (payment === 'success') {
-      localStorage.setItem('spicy_pass_unlocked', 'true');
-      setNotice('Spicy Pass unlocked on this device. Extra Spicy is open.');
+      setNotice('Payment could not be verified, so Spicy Pass stays locked.');
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (payment === 'cancel') {
       setNotice('Checkout cancelled. No payment was taken.');
@@ -51,6 +54,15 @@ export default function App() {
     localStorage.setItem('spicy_soundEnabled', String(soundEnabled));
     localStorage.setItem('spicy_avatar', avatar);
   }, [displayName, currentRoomId, currentRoomCode, isLocal, localSettings, soundEnabled, avatar]);
+
+  const handleExitRoom = useCallback(() => {
+    setCurrentRoomId(null); setCurrentRoomCode(null);
+    setIsLocal(false); setLocalSettings(null);
+    localStorage.removeItem('spicy_roomId');
+    localStorage.removeItem('spicy_roomCode');
+    localStorage.removeItem('spicy_localSettings');
+  }, []);
+  const handleToggleSound = useCallback(() => setSoundEnabled(s => !s), []);
 
   const handleLogin = async () => {
     const name = displayName.trim() || `Player ${Math.random().toString(36).slice(2, 6)}`;
@@ -165,16 +177,8 @@ export default function App() {
               playerName={displayName || session.name || `Player ${session.id.slice(0, 4)}`}
               playerAvatar={avatar}
               soundEnabled={soundEnabled}
-              onToggleSound={() => setSoundEnabled(!soundEnabled)}
-              onExit={() => { 
-                setCurrentRoomId(null); 
-                setCurrentRoomCode(null); 
-                setIsLocal(false); 
-                setLocalSettings(null); 
-                localStorage.removeItem('spicy_roomId');
-                localStorage.removeItem('spicy_roomCode');
-                localStorage.removeItem('spicy_localSettings');
-              }}
+              onToggleSound={handleToggleSound}
+              onExit={handleExitRoom}
             />
           </motion.div>
         ) : (
